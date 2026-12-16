@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Laporan Pengembangan Kompetensi Pegawai - KKP</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS untuk membaca file Excel (.xlsx, .xls, .csv) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: #1e293b;
+        }
+
+        /* Gaya Khusus untuk Tampilan Kertas A4 dan Mode Cetak PDF */
+        .page-sheet {
+            width: 210mm;
+            min-height: 297mm;
+            padding: 15mm 18mm;
+            margin: 0 auto 20px auto;
+            background: white;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+            position: relative;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .doc-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 9.5pt;
+        }
+
+        .doc-table th, .doc-table td {
+            border: 1px solid #334155;
+            padding: 6px 8px;
+            vertical-align: top;
+        }
+
+        .doc-table th {
+            background-color: #0f294a;
+            color: #ffffff;
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 8.5pt;
+            letter-spacing: 0.02em;
+        }
+
+        .section-banner {
+            background-color: #1e3a8a;
+            color: white;
+            font-weight: 700;
+            padding: 6px 10px;
+            font-size: 9.5pt;
+            border: 1px solid #1e3a8a;
+            margin-top: 12px;
+        }
+
+        .sub-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 9pt;
+            margin-bottom: 10px;
+        }
+
+        .sub-table td {
+            border: 1px solid #475569;
+            padding: 6px 8px;
+            vertical-align: top;
+        }
+
+        .label-col {
+            width: 24%;
+            background-color: #f8fafc;
+            font-weight: 700;
+            color: #0f172a;
+            font-size: 8.5pt;
+        }
+
+        /* Aturan Cetak (Print to PDF) */
+        @media print {
+            body {
+                background: none;
+                margin: 0;
+                padding: 0;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #preview-container {
+                padding: 0 !important;
+                margin: 0 !important;
+                background: none !important;
+                overflow: visible !important;
+            }
+            .page-sheet {
+                width: 100%;
+                min-height: auto;
+                margin: 0;
+                padding: 12mm 14mm;
+                box-shadow: none;
+                page-break-after: always;
+                break-after: page;
+            }
+            .page-sheet:last-child {
+                page-break-after: auto;
+                break-after: auto;
+            }
+            .aspek-block {
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+            @page {
+                size: A4 portrait;
+                margin: 10mm;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Navbar / Panel Kontrol Atas (Tidak Ikut Tercetak) -->
+    <header class="no-print bg-slate-900 text-white shadow-lg sticky top-0 z-50 border-b border-slate-700">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-lg bg-sky-500 flex items-center justify-center font-bold text-slate-900 text-lg shadow">
+                    KKP
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight">Generator Laporan Pengembangan Kompetensi</h1>
+                    <p class="text-xs text-slate-400">Konversi Rekap Excel Gap Kompetensi ke Format PDF Resmi KKP</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <button onclick="downloadSampleExcel()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium rounded-lg border border-slate-600 transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    <span>Unduh Contoh Excel</span>
+                </button>
+                <button onclick="window.print()" id="btn-print" class="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm rounded-lg shadow transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                    <span>Cetak / Simpan ke PDF</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Area Pengaturan & Unggah File (Tidak Ikut Tercetak) -->
+    <section class="no-print max-w-7xl mx-auto w-full px-4 pt-6 pb-4">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                
+                <!-- Kolom 1: Upload Excel -->
+                <div class="lg:col-span-5">
+                    <label class="block text-sm font-bold text-slate-800 mb-2">1. Unggah File Excel Rekap Gap Kompetensi</label>
+                    <div id="drop-zone" class="border-2 border-dashed border-sky-300 bg-sky-50/50 hover:bg-sky-50 rounded-xl p-5 text-center cursor-pointer transition">
+                        <input type="file" id="excel-input" accept=".xlsx, .xls, .csv" class="hidden" />
+                        <svg class="w-9 h-9 text-sky-600 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <p class="text-sm font-semibold text-slate-700" id="file-label">Klik atau seret file <span class="text-sky-600">Rekap_Gap_Kompetensi_PSDKP.xlsx</span> ke sini</p>
+                        <p class="text-xs text-slate-500 mt-1">Mendukung format .xlsx, .xls, dan .csv</p>
+                    </div>
+                    <div id="status-box" class="mt-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 hidden"></div>
+                </div>
+
+                <!-- Kolom 2: Konfigurasi Kop & Parameter Dokumen -->
+                <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Judul Utama Laporan (Kop Dokumen)</label>
+                        <input type="text" id="input-judul" value="PENGEMBANGAN KOMPETENSI PEGAWAI LINGKUP PSDKP" oninput="renderDocument()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Sub Judul / Kementerian</label>
+                        <input type="text" id="input-subjudul" value="Kementerian Kelautan dan Perikanan" oninput="renderDocument()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Tanggal & Waktu Cetak</label>
+                        <input type="text" id="input-tanggal" oninput="renderDocument()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Filter Pegawai (Pratinjau)</label>
+                        <select id="filter-pegawai" onchange="renderDocument()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 outline-none">
+                            <option value="ALL">Tampilkan Semua Pegawai + Ringkasan</option>
+                            <option value="SUMMARY_ONLY">Hanya Halaman Ringkasan Pegawai</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Tampilkan Kompetensi Teknis</label>
+                        <select id="opt-teknis" onchange="renderDocument()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 outline-none">
+                            <option value="AUTO">Sesuai Data Excel (Jika kosong tampil '-')</option>
+                            <option value="HIDE">Sembunyikan Bagian Teknis</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Pemetaan Kolom Excel (Muncul setelah file diunggah jika header berbeda) -->
+            <div id="mapping-panel" class="mt-4 pt-4 border-t border-slate-200 hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold uppercase text-slate-700">Pemetaan Kolom Excel Terdeteksi (Sesuaikan jika perlu):</span>
+                    <button onclick="applyManualMapping()" class="px-3 py-1 bg-slate-800 text-white text-xs rounded-md hover:bg-slate-700">Terapkan Pemetaan</button>
+                </div>
+                <div id="mapping-fields" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-xs"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Area Pratinjau Dokumen PDF -->
+    <main id="preview-container" class="flex-1 px-4 pb-12 overflow-x-auto">
+        <!-- Halaman-halaman PDF akan dirender di sini secara dinamis -->
+    </main>
+
+    <script>
+        // =========================================================================
+        // 1. KAMUS REKOMENDASI PENGEMBANGAN KOMPETENSI ASN (SESUAI STANDAR KKP)
+        // =========================================================================
+        const KAMUS_KOMPETENSI = {
+            "Integritas": {
+                level2: {
+                    klasikalUtama: [
+                        "Mengenali dan Menangani Potensi Pelanggaran Integritas;",
+                        "Komunikasi Efektif Integritas;",
+                        "Pengelolaan Konflik Kepentingan;",
+                        "Pelatihan Integritas Aparatur (PINTAR) Level 2"
+                    ],
+                    klasikalPenunjang: [
+                        "Employee Engagement;",
+                        "Kepemimpinan berbasis Nilai untuk pengawas;",
+                        "Manajemen Pengawasan;",
+                        "Manajemen Resiko dan Integritas;",
+                        "Mengenal dan Menghindari Gratifikasi;",
+                        "Pembelajaran Anti Narkotika dan Presure Narkotika Bagi ASN"
+                    ],
+                    nonKlasikal: [
+                        "Belajar Mandiri: Studi Total Quality Management untuk memperkuat konsistensi."
+                    ],
+                    mandiri: [
+                        "Dirinya dapat mencoba untuk menegur dan mengingatkan rekan kerja yang melanggar aturan dengan menyesuaikan cara penyampaian pesan sesuai dengan karakter mereka masing-masing.",
+                        "Dirinya dapat berlatih untuk menjadi teladan bagi rekan kerja dalam mematuhi aturan dan norma yang berlaku, terutama kepada rekan kerja yang masih baru.",
+                        "Ia perlu berlatih untuk memberikan informasi maupun data yang dibutuhkan orang lain secara akurat dan sesuai etika organisasi."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Internalisasi Budaya Kerja Integritas;",
+                        "Audit Internal dan Early Warning System;",
+                        "Tunas Integritas"
+                    ],
+                    klasikalPenunjang: [
+                        "Audit Internal dan Early Warning System;",
+                        "Employee Engagement;",
+                        "Mengenal dan Menghindari Gratifikasi;",
+                        "Pembelajaran Anti Narkotika dan Presure Narkotika Bagi ASN;",
+                        "Pengelolaan Konflik Kepentingan dan Transparansi"
+                    ],
+                    nonKlasikal: [
+                        "Penugasan Khusus: Ditugaskan mengelola informasi yang mengandung konflik kepentingan untuk menguji kejujuran.;",
+                        "Mentorship: Bekerja langsung di bawah role model pemimpin berintegritas tinggi.;",
+                        "Job Enrichment: Ditambahkan tanggung jawab atas pelaporan kinerja pribadi dan tim secara transparan."
+                    ],
+                    mandiri: [
+                        "Ia dapat menerapkan sistem management by walking around untuk memastikan kesesuaian kinerja anggota tim dengan nilai, norma, dan etika organisasi.",
+                        "Ia dapat berlatih untuk membuat program pemberian apresiasi dan teguran terkait kepatuhan nilai, norma dan etika organisasi.",
+                        "Ia dapat memberikan umpan balik secara berkelanjutan terhadap anggota tim terkait kepatuhan terhadap nilai, norma dan etika organisasi."
+                    ]
+                }
+            },
+            "Kerja Sama": {
+                level2: {
+                    klasikalUtama: [
+                        "Membangun Tim Efektif;",
+                        "Coaching Tim untuk Kolaborasi yang Produktif"
+                    ],
+                    klasikalPenunjang: [
+                        "Effective Leadership;",
+                        "Membangun Budaya Kolaboratif;",
+                        "Membangun budaya Kooperatif;",
+                        "Situasional Leadership;",
+                        "Team Work and Facilitating"
+                    ],
+                    nonKlasikal: [
+                        "Komunitas Belajar: Berpartisipasi aktif dalam forum diskusi internal;",
+                        "Studi Mandiri: Mempelajari referensi komunikasi adaptif atau persuasif."
+                    ],
+                    mandiri: [
+                        "Ia dapat mulai berlatih mengamati dan memahami rantai proses kerja yang ada di unit kerja Anda dan perhatikan keterkaitannya satu sama lain.",
+                        "Dirinya dapat meluangkan waktu untuk membagikan pengetahuan/informasi yang dimiliki kepada rekan kerja secara rutin.",
+                        "Ia dapat berlatih mengenali tanda-tanda dari anggota tim yang mulai menunjukkan penurunan motivasi dalam menuntaskan pekerjaan mereka."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Membangun Jejaring Kerja;",
+                        "Stakeholder Mapping"
+                    ],
+                    klasikalPenunjang: [
+                        "Effective Leadership;",
+                        "Membangun Budaya Kolaboratif;",
+                        "Membangun budaya Kooperatif;",
+                        "Situasional Leadership;",
+                        "Team Work and Facilitating"
+                    ],
+                    nonKlasikal: [
+                        "Tim Kerja Inklusif: Penugasan dalam tim lintas unit yang heterogen.;",
+                        "Coaching: Penerapan coaching peer-to-peer untuk memperkuat komunikasi dan sinergi.;",
+                        "Penugasan Rotasi: Rotasi antar unit untuk memperluas perspektif kerjasama internal.;",
+                        "Substitusi Jabatan: Menjadi pelaksana tugas sementara kolega untuk memahami posisi lain."
+                    ],
+                    mandiri: [
+                        "Ia dapat berlatih memahami rekan-rekan kerja Anda sebagai pribadi yang juga memiliki keterbatasan, kelebihan, kebutuhan dan masalah sama dengannya.",
+                        "Dalam situasi kerja sama, ia dapat mencoba berpikir secara objektif dalam mengkaji suatu masalah.",
+                        "Ia dapat mengembangkan kemampuan dalam melakukan pendekatan dengan pemangku kepentingan dalam berbagai kesempatan, baik secara formal maupun informal."
+                    ]
+                }
+            },
+            "Komunikasi": {
+                level2: {
+                    klasikalUtama: [
+                        "Komunikasi Efektif (Level 1)"
+                    ],
+                    klasikalPenunjang: [
+                        "Comunication & Assertiveness Skill;",
+                        "Komunikasi Efektif 1 (Tim Kerja);",
+                        "Public Speaking;",
+                        "Social Influence"
+                    ],
+                    nonKlasikal: [
+                        "Komunitas Belajar: Berpartisipasi aktif dalam forum diskusi internal;",
+                        "Studi Mandiri: Mempelajari referensi komunikasi adaptif atau persuasif."
+                    ],
+                    mandiri: [
+                        "Dirinya dapat memperluas wawasan untuk mengembangkan topik-topik di luar masalah pekerjaan sehari-hari yang dapat dibicarakan dengan berbagai pihak.",
+                        "Ia dapat belajar mengenali karakter berbagai pihak yang berkaitan dengan pekerjaannya dan menyesuaikan gaya komunikasi berdasarkan informasi tersebut.",
+                        "Saat diberikan tugas untuk membuat materi/rancangan laporan oleh atasan, ia dapat secara aktif melakukan klarifikasi ekspektasi atasan mengenai hasilnya sehingga ia memahami dengan jelas apa yang harus dikerjakan."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Komunikasi Asertif (Level 2);",
+                        "Komunikasi Strategis untuk Pimpinan Menengah"
+                    ],
+                    klasikalPenunjang: [
+                        "Comunication & Assertiveness Skill;",
+                        "Komunikasi Efektif 2 (Lintas Organisasi);",
+                        "Public Speaking;",
+                        "Social Influence;",
+                        "Teknik Negosiasi"
+                    ],
+                    nonKlasikal: [
+                        "Presentasi Internal/Eksternal: Diberi tugas rutin untuk memaparkan laporan/kebijakan.;",
+                        "Bimbingan Kerja: Ditempatkan sebagai pembimbing rekan kerja baru dalam unit.;",
+                        "Komunitas Belajar: Berpartisipasi aktif dalam forum diskusi lintas instansi."
+                    ],
+                    mandiri: [
+                        "Ia dapat berlatih dalam mengamati dan mempelajari gaya berkomunikasi pihak lain yang dirasa cukup diplomatis.",
+                        "Dirinya disarankan untuk menggunakan analogi sederhana/contoh yang dapat membantunya dalam menyampaikan informasi rumit/sensitif kepada orang lain.",
+                        "Ia diarahkan untuk membuat kerangka terlebih dahulu sebelum membuat dokumen."
+                    ]
+                }
+            },
+            "Mengelola Perubahan": {
+                level2: {
+                    klasikalUtama: [
+                        "Creative Thinking and Innovation"
+                    ],
+                    klasikalPenunjang: [
+                        "5 C (Critical Thinking, Creatif, Colaboration, Comunication, Continous Learning);",
+                        "Artificial Intelligence;",
+                        "Cloud Computing;",
+                        "Data Mining and Big Data Analysis;",
+                        "Disruption Era and Digital Transformation;",
+                        "Literasi Digital 1;",
+                        "Management Stress 1 (Work Life Balance);",
+                        "Memanfaatkan Literasi Digital;",
+                        "Tech Savvy"
+                    ],
+                    nonKlasikal: [
+                        "Mentorship, Mentoring, Coaching"
+                    ],
+                    mandiri: [
+                        "Ia dapat mencari informasi yang komprehensif terkait cara/metode/proses kerja baru yang harus dijalankan.",
+                        "Ia disarankan menemukenali kendala-kendala yang dialami dalam menjalankan perubahan dan simpulkan penyebab dari munculnya permasalahan tersebut (Kurangnya ilmu/keterampilan/motivasi?).",
+                        "Identifikasi secara jelas hal-hal yang membuat enggan atau ragu untuk melakukan perubahan cara/metode/strategi kerja sesuai arahan dari lembaga."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Change Agent ASN;",
+                        "Manajemen Perubahan dan Inovasi"
+                    ],
+                    klasikalPenunjang: [
+                        "Artificial Intelligence;",
+                        "Cloud Computing;",
+                        "Critical and Creatif Thinking;",
+                        "Data Mining and Big Data Analysis;",
+                        "Digital Leadership;",
+                        "Disruption Era and Digital Transformation;",
+                        "Konsep Inovasi dan Pola Pikir Inovasi;",
+                        "Management Stress 2;",
+                        "Memanfaatkan Literasi Digital;",
+                        "Tech Savvy;",
+                        "Virtual Leadership"
+                    ],
+                    nonKlasikal: [
+                        "Rotasi/Mutasi: Penempatan di unit dengan dinamika perubahan tinggi.;",
+                        "Tim Task Force: Ditugaskan dalam tim percepatan implementasi kebijakan baru.;",
+                        "Coaching Transformasional: Mendapat pembinaan intensif terkait perubahan budaya kerja.;",
+                        "Pengayaan Pekerjaan: Proyek-proyek percontohan inovasi prosedur."
+                    ],
+                    mandiri: [
+                        "Dirinya disarankan untuk menyisihkan waktu untuk bertanya kepada rekan atau anggota tim Anda mengenai kendala yang mereka hadapi dalam menjalankan suatu perubahan terkait pekerjaan mereka.",
+                        "Ia dapat berlatih untuk menyadari bahwa adanya perubahan mungkin menuntut untuk bersikap luwes dalam menetapkan prioritas kerja.",
+                        "Ia diharapkan untuk berdiskusi dengan para rekan untuk menentukan perubahan yang perlu dilakukan oleh unitnya terhadap cara/sistem/strategi kerja dengan mempertimbangkan sasaran kerja saat ini dan di masa depan."
+                    ]
+                }
+            },
+            "Orientasi pada Hasil": {
+                level2: {
+                    klasikalUtama: [
+                        "Pengendalian Kinerja dan Pengendalian Publik"
+                    ],
+                    klasikalPenunjang: [
+                        "Achievement Motivation at Works;",
+                        "Effective Goal Setting"
+                    ],
+                    nonKlasikal: [
+                        "Self-Monitoring: Disediakan tools mandiri untuk pelaporan dan evaluasi output kerja."
+                    ],
+                    mandiri: [
+                        "Ia disarankan untuk mendorong keberanian dirinya sendiri dalam bersaing dan meningkatkan prestasinya sebagai langkah pengembangan diri dan bukti pengabdian terhadap organisasi.",
+                        "Ia disarankan untuk meluangkan waktu untuk mencari inspirasi terkait cara kerja baru dengan mengamati proses kerja yang dilakukan pihak internal dan eksternal organisasi.",
+                        "Ia disarankan untuk membagikan informasi dan pengalaman terkait metode kerja yang efektif beserta cara penerapannya kepada rekan kerja."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Manajemen Kinerja dan Organisasi"
+                    ],
+                    klasikalPenunjang: [
+                        "Achievement Motivation at Works;",
+                        "Eco-Friendly;",
+                        "Effective Goal Setting"
+                    ],
+                    nonKlasikal: [
+                        "Job Enlargement: Pemberian tugas lintas fungsi untuk mengelola output end-to-end.;",
+                        "Pengayaan Pekerjaan: Peningkatan tantangan target kinerja secara progresif.;",
+                        "Benchmarking (Patok Banding): Dibekali studi banding terhadap instansi dengan capaian output unggul."
+                    ],
+                    mandiri: [
+                        "Ia disarankan untuk menetapkan standar kerja unit yang lebih tinggi dari sebelumnya dengan menggunakan unit kerja lain sebagai acuan dan pembanding.",
+                        "Ia disarankan untuk mengenali teknik-teknik efektif dalam meningkatkan kinerja anggota tim dan menerapkan teknik tersebut sesuai dengan kebutuhan anggota.",
+                        "Ia disarankan untuk menelaah kembali metode kerja yang sudah dilakukan bersama anggota tim, melakukan perbaikan, membandingkan dengan kinerja sebelumnya, dan melakukan evaluasi terhadap cara yang telah dilakukan."
+                    ]
+                }
+            },
+            "Pelayanan Publik": {
+                level2: {
+                    klasikalUtama: [
+                        "Pelayanan Prima;",
+                        "Stakeholder Mapping;",
+                        "Empati Dalam Pelayanan Publik"
+                    ],
+                    klasikalPenunjang: [
+                        "ASN Responsibility;",
+                        "Mencintai Lingkungan Hidup Kelautan dan Perikanan;",
+                        "Pelayanan Prima;",
+                        "Pelayanan Publik;",
+                        "Peningkatan Empati Untuk ASN"
+                    ],
+                    nonKlasikal: [
+                        "Tugas Magang/Observasi: Magang atau shadowing pada instansi pelayanan publik berkinerja tinggi.;",
+                        "Program Pengembangan Profesional: Pembelajaran digital berbasis modul orientasi pelanggan dan empati."
+                    ],
+                    mandiri: [
+                        "Jika ada pemangku kepentingan yang mempertanyakan latar belakang dari suatu keputusan, pastikan kemampuan untuk memberikan penjelasan secara jelas, komprehensif, dan percaya diri.",
+                        "Ia disarankan untuk menyisihkan waktu secara berkala untuk mendatangi para pemangku kepentingan demi mengetahui kebutuhan-kebutuhan mereka yang perlu dipenuhi.",
+                        "Ia disarankan untuk mengenali karakter, latar belakang, dan kebiasaan dari para pemangku kepentingan."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Inovasi Pelayaanan Publik;",
+                        "Audit Internal Pelayanan Publik"
+                    ],
+                    klasikalPenunjang: [
+                        "ASN Responsibility;",
+                        "Mencintai Lingkungan Hidup Kelautan dan Perikanan;",
+                        "Pelayanan Prima;",
+                        "Pelayanan Publik;",
+                        "Peningkatan Empati Untuk ASN"
+                    ],
+                    nonKlasikal: [
+                        "Tugas Magang/Observasi: Magang atau shadowing pada instansi pelayanan publik berkinerja tinggi.;",
+                        "Komunitas Belajar Eksternal: Bergabung dalam forum layanan publik untuk berbagi praktik terbaik.;",
+                        "Tugas Substitusi Frontline: Ditugaskan sebagai petugas garda depan secara berkala.;",
+                        "Program Pengembangan Profesional: Pembelajaran digital berbasis modul orientasi pelanggan dan empati."
+                    ],
+                    mandiri: [
+                        "Dirinya diharapkan mengenali kelompok-kelompok yang ada dalam organisasi serta menelaah dinamika hubungan yang terjalin.",
+                        "Dirinya diharapkan dapat memastikan kembali kebutuhan para pengguna layanan dengan melakukan survei kepada perwakilan dari semua golongan pengguna jasa layanan.",
+                        "Dalam memberikan layanan, ia sebaiknya tidak hanya berfokus pada kebutuhan saat ini dari para pemangku kepentingan."
+                    ]
+                }
+            },
+            "Pengambilan Keputusan": {
+                level2: {
+                    klasikalUtama: [
+                        "Teknik Pengambilan Keputusan;",
+                        "Critical Thinking"
+                    ],
+                    klasikalPenunjang: [],
+                    nonKlasikal: [
+                        "Shadowing: Mendampingi pimpinan dalam proses manajemen krisis.;",
+                        "Mentoring Senior: Belajar langsung dari pemimpin senior tentang pertimbangan multi-level."
+                    ],
+                    mandiri: [
+                        "Saat menghadapi persoalan yang sulit, ia disarankan untuk meluangkan waktu untuk mengamati pola, tren, dan hubungan antar data-data terkait permasalahan tersebut.",
+                        "Ia disarankan untuk meluangkan waktu yang memadai untuk menentukan alternatif sumber masalah yang sedang dihadapi.",
+                        "Ia disarankan untuk tidak tergesa-gesa dalam mengambil suatu keputusan kerja."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Manajemen Risiko Pengambilan Keputusan"
+                    ],
+                    klasikalPenunjang: [
+                        "Strategic Decision Making"
+                    ],
+                    nonKlasikal: [
+                        "Penugasan Strategis: Memimpin tim dalam kondisi dilema pengambilan keputusan.;",
+                        "Shadowing: Mendampingi pimpinan dalam proses manajemen krisis.;",
+                        "Mentoring Senior: Belajar langsung dari pemimpin senior tentang pertimbangan multi-level.;",
+                        "Studi Kasus Mandiri: Menganalisis dan membuat laporan terhadap kasus organisasi nyata."
+                    ],
+                    mandiri: [
+                        "Dirinya disarankan untuk tidak hanya mengandalkan solusi tunggal dalam upaya menyelesaikan suatu permasalahan.",
+                        "Saat mengalami suatu kendala operasional, ia diharapkan meluangkan waktu untuk menganalisis data-data yang relevan dengan persoalan yang dihadapi.",
+                        "Saat dihadapkan pada situasi genting di mana ia harus mengambil keputusan, dirinya diharapkan untuk menentukan sejumlah solusi yang dapat diterapkan."
+                    ]
+                }
+            },
+            "Pengembangan Diri dan Orang Lain": {
+                level2: {
+                    klasikalUtama: [
+                        "Literasi Digital;",
+                        "Coaching dan Mentoring"
+                    ],
+                    klasikalPenunjang: [
+                        "Coaching & Mentoring;",
+                        "Kecerdasan dan Ketahanan Emosional 1;",
+                        "Langkah - langkah Pengembangan Diri dan Orang Lain;",
+                        "Mengenal Pelatihan Jarak Jauh;",
+                        "Team Building"
+                    ],
+                    nonKlasikal: [
+                        "Program Karir Personal: Merancang rencana karir pribadi berbasis assessment diri."
+                    ],
+                    mandiri: [
+                        "Ia disarankan menyisihkan waktu untuk berdiskusi dengan tiap anggota tim guna menggali kebutuhan pengembangan mereka.",
+                        "Galilah informasi mengenai kendala-kendala yang dialami oleh anggota tim dalam menjalankan proses, program, atau sistem baru yang berkaitan dengan pekerjaan mereka.",
+                        "Setelah mengajarkan ilmu atau keterampilan baru kepada anggota tim, Ia dapat mengajukan pertanyaan-pertanyaan untuk menguji pemahaman mereka akan apa yang telah diajarkan."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Coaching dan Mentoring"
+                    ],
+                    klasikalPenunjang: [
+                        "Coaching & Mentoring;",
+                        "Dasar-Dasar Coaching;",
+                        "Langkah - langkah Pengembangan Diri dan Orang Lain;",
+                        "Mengenal HCDP dan TNA;",
+                        "Mengenal Pelatihan Jarak Jauh;",
+                        "Team Building"
+                    ],
+                    nonKlasikal: [
+                        "Mentoring & Coaching: Terlibat sebagai mentor bagi pegawai junior.;",
+                        "Penugasan Pelatihan Internal: Ditugaskan menyusun dan memfasilitasi pelatihan unit.;",
+                        "Bahan Studi: Menyusun modul pengembangan potensi dan kebutuhan kompetensi unit.;",
+                        "Program Karir Personal: Merancang rencana karir pribadi berbasis assessment diri."
+                    ],
+                    mandiri: [
+                        "Ia diminta berdiskusi dengan anggota tim untuk menentukan tugas-tugas yang perlu mereka kuasai demi memastikan pencapaian sasaran kerja saat ini dan mempersiapkan mereka untuk posisi yang lebih tinggi di masa depan.",
+                        "Ia diminta menentukan umpan balik yang dapat diberikan kepada setiap anggota tim dengan mempertimbangkan hasil evaluasi proses dan kinerja mereka.",
+                        "Ia dapat mengidentifikasi anggota tim yang merasa ragu untuk menjalankan tugas atau mengembangkan diri mereka."
+                    ]
+                }
+            },
+            "Perekat Bangsa": {
+                level2: {
+                    klasikalUtama: [
+                        "Komunikasi Inklusif;",
+                        "Pelatihan Anti Diskriminasi"
+                    ],
+                    klasikalPenunjang: [
+                        "Anger Management;",
+                        "ASN Perekat Bangsa;",
+                        "Kecerdasan dan Ketahanan Emosional 1;",
+                        "Manajemen Konflik;",
+                        "Pengarusutamaan Gender"
+                    ],
+                    nonKlasikal: [
+                        "Tim Lintas Budaya/Daerah: Penugasan dengan anggota dari berbagai latar belakang.;",
+                        "Forum ASN Nasional: Bergabung dalam jejaring ASN lintas kementerian dan daerah.;",
+                        "Bimbingan Budaya Organisasi: Mengikuti program pemahaman nilai-nilai kebangsaan."
+                    ],
+                    mandiri: [
+                        "Ia diminta untuk merenungkan kembali sikap dan perilaku yang sudah menunjukkan kepedulian terhadap nilai keberagaman serta sikap dan perilaku yang menunjukkan kurangnya penghargaan terhadap perbedaan.",
+                        "Ia dapat menyisihkan waktu secara berkala untuk berinteraksi dengan para pemangku kepentingan, baik secara formal maupun informal.",
+                        "Ia dapat mencari sumber-sumber informasi mengenai berbagai teknik-teknik relaksasi (buku, website, seminar, dll.) dan mengunakan metode relaksasi yang paling efektif bagi dirinya saat menghadapi pertentangan dengan rekan yang berbeda latar belakang dengannya."
+                    ]
+                },
+                level3: {
+                    klasikalUtama: [
+                        "Teknik Mediasi Konflik Sosial"
+                    ],
+                    klasikalPenunjang: [
+                        "Anger Management;",
+                        "ASN Perekat Bangsa;",
+                        "Kecerdasan dan Ketahanan Emosional 2;",
+                        "Manajemen Konflik;",
+                        "Pengarusutamaan Gender"
+                    ],
+                    nonKlasikal: [
+                        "Tim Lintas Budaya/Daerah: Penugasan dengan anggota dari berbagai latar belakang.;",
+                        "Program Kepemimpinan Inklusif: Berpartisipasi dalam proyek kolaboratif antar daerah.;",
+                        "Forum ASN Nasional: Bergabung dalam jejaring ASN lintas kementerian dan daerah.;",
+                        "Bimbingan Budaya Organisasi: Mengikuti program pemahaman nilai-nilai kebangsaan."
+                    ],
+                    mandiri: [
+                        "Saat melakukan sharing session atau briefing kerja, ia perlu menyisihkan waktu untuk menekankan pentingnya sikap toleransi terhadap perbedaan kepada para anggota unit dan memberikan apresiasi sederhana (pujian, hadiah) kepada anggota tim yang menunjukkan keterbukaan terhadap keberagaman.",
+                        "Ia perlu meluangkan waktu secara berkala untuk berdiskusi dengan atasan, rekan, maupun pihak-pihak lain di masyarakat demi mengenali isu-isu terkini terkait keberagaman yang bersifat sensitif dan berpotensi untuk menimbulkan konflik dan mengajak pihak-pihak tersebut untuk menentukan langkah terbaik yang harus dilakukan demi menghindari atau setidaknya meminimalkan konflik.",
+                        "Saat melihat pihak yang berkonflik, ia dapat berlatih untuk menfokuskan upayanya pada peredaman emosi negatif dan pencapaian kesepakatan yang menguntungkan seluruh pihak terkait."
+                    ]
+                }
+            }
+        };
+
+        // =========================================================================
+        // 2. DATA CONTOH BAWAAN (UNTUK PRATINJAU LANGSUNG SEBELUM UPLOAD EXCEL)
+        // =========================================================================
+        let employeesData = [
+            {
+                nama: "AFRIZON S.Sos",
+                nip: "197504172005021001",
+                jabatan: "Analis Pengusahaan Jasa Kelautan Ahli Muda",
+                standarLevel: 3,
+                jpm: "81,48 %",
+                kompetensi: [
+                    { aspek: "Integritas", nilai: 1, standar: 3, gap: -2 },
+                    { aspek: "Kerja Sama", nilai: 1, standar: 3, gap: -2 },
+                    { aspek: "Komunikasi", nilai: 2, standar: 3, gap: -1 },
+                    { aspek: "Pelayanan Publik", nilai: 2, standar: 3, gap: -1 }
+                ],
+                teknis: []
+            },
+            {
+                nama: "AMALIA SEKAR AYUNINGTYAS S.Si.",
+                nip: "200203252025062001",
+                jabatan: "Analis Pengusahaan Jasa Kelautan Ahli Pertama",
+                standarLevel: 2,
+                jpm: "105,56 %",
+                kompetensi: [
+                    { aspek: "Pengambilan Keputusan", nilai: 1, standar: 2, gap: -1 }
+                ],
+                teknis: []
+            },
+            {
+                nama: "MAIKAL KISMAN S.E., M.Si.",
+                nip: "197505122002121001",
+                jabatan: "Analis Pengusahaan Jasa Kelautan Ahli Muda",
+                standarLevel: 3,
+                jpm: "57,41 %",
+                kompetensi: [
+                    { aspek: "Integritas", nilai: 1.75, standar: 3, gap: -1.25 },
+                    { aspek: "Kerja Sama", nilai: 1.75, standar: 3, gap: -1.25 },
+                    { aspek: "Komunikasi", nilai: 1.75, standar: 3, gap: -1.25 },
+                    { aspek: "Mengelola Perubahan", nilai: 1, standar: 3, gap: -2 },
+                    { aspek: "Orientasi pada Hasil", nilai: 1.75, standar: 3, gap: -1.25 },
+                    { aspek: "Pengembangan Diri dan Orang Lain", nilai: 1.75, standar: 3, gap: -1.25 },
+                    { aspek: "Pengambilan Keputusan", nilai: 1.75, standar: 3, gap: -1.25 },
+                    { aspek: "Pelayanan Publik", nilai: 2, standar: 3, gap: -1 },
+                    { aspek: "Perekat Bangsa", nilai: 2, standar: 3, gap: -1 }
+                ],
+                teknis: [
+                    {
+                        judul: "KOMPETENSI TEKNIS 1 Perencanaan Pengusahaan Jasa Kelautan",
+                        items: [
+                            "Analisis kelayakan usaha dan rantai pasok pergaraman (proyeksi kebutuhan konsumsi vs. industri, efisiensi biaya produksi, dan model bisnis koperasi/kawasan terintegrasi)",
+                            "Pemetaan Potensi usaha dan Peluang Investasi Sektor Kelautan dan Perikanan"
+                        ]
+                    }
+                ]
+            }
+        ];
+
+        let rawExcelRows = [];
+        let excelHeaders = [];
+
+        // =========================================================================
+        // 3. INISIALISASI TANGGAL & EVENT LISTENER
+        // =========================================================================
+        window.onload = function() {
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const formattedDate = `${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+            document.getElementById('input-tanggal').value = formattedDate;
+
+            const dropZone = document.getElementById('drop-zone');
+            const fileInput = document.getElementById('excel-input');
+
+            dropZone.addEventListener('click', () => fileInput.click());
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-sky-600', 'bg-sky-100');
+            });
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('border-sky-600', 'bg-sky-100');
+            });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-sky-600', 'bg-sky-100');
+                if (e.dataTransfer.files.length > 0) {
+                    handleFileUpload(e.dataTransfer.files[0]);
+                }
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    handleFileUpload(e.target.files[0]);
+                }
+            });
+
+            populateEmployeeDropdown();
+            renderDocument();
+        };
+
+        // =========================================================================
+        // 4. PARSING FILE EXCEL (.XLSX / .XLS / .CSV)
+        // =========================================================================
+        function handleFileUpload(file) {
+            document.getElementById('file-label').innerHTML = `File terpilih: <span class="text-sky-700 underline">${file.name}</span>`;
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    
+                    // Ambil sheet pertama yang berisi data
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    // Konversi ke array 2D untuk mencari baris header secara cerdas
+                    const aoa = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" });
+                    
+                    let headerRowIdx = 0;
+                    for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+                        const rowStr = aoa[i].join(" ").toLowerCase();
+                        if (rowStr.includes("nama") || rowStr.includes("nip") || rowStr.includes("jabatan")) {
+                            headerRowIdx = i;
+                            break;
+                        }
+                    }
+
+                    // Deteksi jika ada sub-header (misal baris atas "Integritas", baris bawah "Nilai / Standar / Gap")
+                    const mainHeaders = aoa[headerRowIdx].map(h => String(h || "").trim());
+                    const subHeaders = (aoa[headerRowIdx + 1] || []).map(h => String(h || "").trim());
+                    
+                    const hasSubHeader = subHeaders.some(s => 
+                        ["nilai", "skor", "standar", "std", "gap", "selisih", "jpm komp %", "detail gap kompetensi", "klasikal", "non-klasikal", "mandiri", "jpm teknis %"].includes(s.toLowerCase())
+                    );
+
+                    const combinedHeaders = [];
+                    let lastMainHeader = "";
+                    for (let c = 0; c < mainHeaders.length; c++) {
+                        if (mainHeaders[c] !== "") {
+                            lastMainHeader = mainHeaders[c];
+                        }
+                        if (hasSubHeader && subHeaders[c] !== "") {
+                            // Gunakan nama sub-header langsung karena sudah spesifik (misal: "JPM Komp %", "Detail Gap Kompetensi", "Klasikal")
+                            combinedHeaders.push(subHeaders[c]);
+                        } else {
+                            combinedHeaders.push(mainHeaders[c] || `Kolom_${c}`);
+                        }
+                    }
+
+                    const dataStartIdx = hasSubHeader ? headerRowIdx + 2 : headerRowIdx + 1;
+                    const parsedRows = [];
+
+                    for (let r = dataStartIdx; r < aoa.length; r++) {
+                        const rowArr = aoa[r];
+                        if (!rowArr || rowArr.every(cell => String(cell).trim() === "")) continue;
+                        const rowObj = {};
+                        combinedHeaders.forEach((h, idx) => {
+                            rowObj[h] = rowArr[idx] !== undefined ? rowArr[idx] : "";
+                        });
+                        parsedRows.push(rowObj);
+                    }
+
+                    rawExcelRows = parsedRows;
+                    excelHeaders = combinedHeaders;
+
+                    parseExcelDataAuto(parsedRows, combinedHeaders);
+
+                    const statusBox = document.getElementById('status-box');
+                    statusBox.classList.remove('hidden');
+                    statusBox.className = "mt-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2";
+                    statusBox.innerHTML = `<strong>Berhasil memuat!</strong> Ditemukan <strong>${employeesData.length} pegawai</strong> dari sheet <em>"${firstSheetName}"</em>.`;
+
+                } catch (err) {
+                    const statusBox = document.getElementById('status-box');
+                    statusBox.classList.remove('hidden');
+                    statusBox.className = "mt-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2";
+                    statusBox.innerHTML = `Gagal membaca file Excel: ${err.message}`;
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Helper untuk memecah teks blok per aspek di kolom Klasikal / Non-Klasikal / Mandiri Excel
+        function parseExcelAdviceBlocks(rawText, aspekNames) {
+            const map = {};
+            if (!rawText) return map;
+            const text = String(rawText).trim();
+            if (!text || text.toLowerCase() === "x" || text === "-") return map;
+
+            // Cari posisi setiap nama aspek yang diikuti tanda titik dua (misal "Kerja Sama:")
+            const positions = [];
+            aspekNames.forEach(asp => {
+                const regex = new RegExp(`(^|\\n)\\s*${asp}\\s*:`, "i");
+                const match = regex.exec(text);
+                if (match) {
+                    const startIdx = match.index + match[0].length;
+                    positions.push({ aspek: asp, headerStart: match.index, contentStart: startIdx });
+                }
+            });
+
+            positions.sort((a, b) => a.headerStart - b.headerStart);
+
+            for (let i = 0; i < positions.length; i++) {
+                const curr = positions[i];
+                const endIdx = (i + 1 < positions.length) ? positions[i + 1].headerStart : text.length;
+                const chunk = text.slice(curr.contentStart, endIdx).trim();
+                if (chunk && chunk.toLowerCase() !== "x") {
+                    map[curr.aspek.toLowerCase()] = chunk;
+                }
+            }
+            return map;
+        }
+
+        // Pemetaan otomatis kolom Excel ke struktur laporan KKP
+        function parseExcelDataAuto(rows, headers) {
+            const aspekList = [
+                "Integritas",
+                "Kerja Sama",
+                "Komunikasi",
+                "Mengelola Perubahan",
+                "Orientasi pada Hasil",
+                "Pelayanan Publik",
+                "Pengambilan Keputusan",
+                "Pengembangan Diri dan Orang Lain",
+                "Perekat Bangsa"
+            ];
+
+            // Cari kolom identitas & kolom spesifik sesuai struktur tabel user
+            const findColExact = (name) => headers.find(h => h.toLowerCase().trim() === name.toLowerCase()) || "";
+            const findCol = (keywords) => headers.find(h => keywords.some(k => h.toLowerCase().includes(k))) || "";
+            
+            const colNama = findCol(["nama"]);
+            const colNip = findCol(["nip"]);
+            const colJabatan = findCol(["jabatan"]);
+            const colStandar = findCol(["standar level", "standard level", "level jabatan", "standar", "level"]);
+            
+            // Kolom Manajerial & Sosial Kultural
+            const colJpm = findColExact("JPM Komp %") || findCol(["jpm komp %", "jpm komp", "jpm %", "jpm"]);
+            const colDetailGap = findColExact("Detail Gap Kompetensi") || findCol(["detail gap kompetensi"]);
+            const colKlasikal = findColExact("Klasikal") || findCol(["klasikal"]);
+            const colNonKlasikal = findColExact("Non-Klasikal") || findCol(["non-klasikal", "non klasikal"]);
+            const colMandiri = findColExact("Mandiri") || findCol(["mandiri"]);
+
+            // Kolom Kompetensi Teknis
+            const colJpmTeknis = findColExact("JPM Teknis %") || findCol(["jpm teknis"]);
+            const colDetailGapTeknis = findColExact("Detail Gap Teknis") || findCol(["detail gap teknis"]);
+            const colSaranTeknis = findColExact("Saran Pengembangan Teknis") || findCol(["saran pengembangan teknis", "kompetensi teknis", "teknis"]);
+
+            const result = [];
+
+            rows.forEach((row) => {
+                const nama = String(row[colNama] || "").trim();
+                if (!nama || nama.toLowerCase() === "total" || nama.toLowerCase() === "rata-rata" || nama.toLowerCase() === "nama") return;
+
+                let nip = String(row[colNip] || "").replace(/^NIP\.?\s*/i, "").trim();
+                if (nip.includes("E+") || nip.includes("e+")) {
+                    nip = Number(nip).toFixed(0);
+                }
+
+                const jabatan = String(row[colJabatan] || "-").trim();
+                
+                // Deteksi Standar Level
+                let stdLevel = parseFloat(String(row[colStandar] || "").replace(/[^0-9.]/g, ""));
+                if (isNaN(stdLevel) || stdLevel < 1 || stdLevel > 5) {
+                    const jabLow = jabatan.toLowerCase();
+                    if (jabLow.includes("muda") || jabLow.includes("penyelia")) stdLevel = 3;
+                    else if (jabLow.includes("madya")) stdLevel = 4;
+                    else stdLevel = 2;
+                }
+
+                // Format JPM Komp %
+                let jpmRaw = row[colJpm];
+                let jpmStr = "-";
+                if (jpmRaw !== undefined && jpmRaw !== null && String(jpmRaw).trim() !== "") {
+                    if (typeof jpmRaw === "number") {
+                        const pct = jpmRaw <= 2.5 ? (jpmRaw * 100) : jpmRaw;
+                        jpmStr = pct.toFixed(2).replace(".", ",") + " %";
+                    } else {
+                        jpmStr = String(jpmRaw).trim();
+                        if (!jpmStr.includes("%")) jpmStr += " %";
+                    }
+                }
+
+                // Parse rekomendasi langsung dari kolom Klasikal, Non-Klasikal, dan Mandiri jika tersedia di Excel
+                const klasikalMap = parseExcelAdviceBlocks(colKlasikal ? row[colKlasikal] : "", aspekList);
+                const nonKlasikalMap = parseExcelAdviceBlocks(colNonKlasikal ? row[colNonKlasikal] : "", aspekList);
+                const mandiriMap = parseExcelAdviceBlocks(colMandiri ? row[colMandiri] : "", aspekList);
+
+                const kompetensiNegatif = [];
+
+                // MODE A: Jika Excel memiliki kolom "Detail Gap Kompetensi" (seperti di screenshot)
+                if (colDetailGap && row[colDetailGap]) {
+                    const rawDetail = String(row[colDetailGap]);
+                    // Gabungkan baris terbungkus agar format "Aspek: nilai X / standar Y (Gap Z)" utuh
+                    const normalizedDetail = rawDetail.replace(/\r?\n\s*(?!(?:Integritas|Kerja Sama|Komunikasi|Mengelola Perubahan|Orientasi pada Hasil|Pelayanan Publik|Pengambilan Keputusan|Pengembangan Diri dan Orang Lain|Perekat Bangsa)\s*:)/gi, " ");
+                    
+                    const regexAspek = /([A-Za-z\s]+?):\s*nilai\s*([0-9.,]+)\s*\/\s*standar\s*([0-9.,]+)\s*\(\s*Gap\s*([+-]?\s*[0-9.,]+)\s*\)/gi;
+                    let match;
+                    while ((match = regexAspek.exec(normalizedDetail)) !== null) {
+                        const rawAspekName = match[1].trim();
+                        const matchedAspek = aspekList.find(a => a.toLowerCase() === rawAspekName.toLowerCase()) || rawAspekName;
+                        const nilai = parseFloat(match[2].replace(",", "."));
+                        const standar = parseFloat(match[3].replace(",", "."));
+                        const gap = parseFloat(match[4].replace(/\s+/g, "").replace(",", "."));
+
+                        if (!isNaN(standar)) stdLevel = standar;
+
+                        if (!isNaN(gap) && gap < 0) {
+                            const key = matchedAspek.toLowerCase();
+                            kompetensiNegatif.push({
+                                aspek: matchedAspek,
+                                nilai: nilai,
+                                standar: standar,
+                                gap: gap,
+                                customKlasikal: klasikalMap[key] || null,
+                                customNonKlasikal: nonKlasikalMap[key] || null,
+                                customMandiri: mandiriMap[key] || null
+                            });
+                        }
+                    }
+                } else {
+                    // MODE B: Fallback jika kolom aspek dipisah per kolom
+                    aspekList.forEach(aspek => {
+                        const aspekLow = aspek.toLowerCase();
+                        const matchingCols = headers.filter(h => h.toLowerCase().includes(aspekLow));
+                        
+                        let nilai = null;
+                        let standar = stdLevel;
+                        let gap = null;
+
+                        if (matchingCols.length === 1) {
+                            const val = parseFloat(String(row[matchingCols[0]]).replace(",", "."));
+                            if (!isNaN(val)) {
+                                if (val < 0) {
+                                    gap = val;
+                                    nilai = standar + gap;
+                                } else {
+                                    nilai = val;
+                                    gap = Number((nilai - standar).toFixed(2));
+                                }
+                            }
+                        } else if (matchingCols.length > 1) {
+                            const cNilai = matchingCols.find(h => h.toLowerCase().includes("nilai") || h.toLowerCase().includes("skor") || h.toLowerCase().includes("capaian")) || matchingCols[0];
+                            const cStd = matchingCols.find(h => h.toLowerCase().includes("standar") || h.toLowerCase().includes("std"));
+                            const cGap = matchingCols.find(h => h.toLowerCase().includes("gap") || h.toLowerCase().includes("selisih"));
+
+                            const vNilai = parseFloat(String(row[cNilai]).replace(",", "."));
+                            const vStd = cStd ? parseFloat(String(row[cStd]).replace(",", ".")) : stdLevel;
+                            const vGap = cGap ? parseFloat(String(row[cGap]).replace(",", ".")) : NaN;
+
+                            if (!isNaN(vStd)) standar = vStd;
+                            if (!isNaN(vNilai)) nilai = vNilai;
+                            if (!isNaN(vGap)) {
+                                gap = vGap;
+                                if (nilai === null) nilai = standar + gap;
+                            } else if (nilai !== null) {
+                                gap = Number((nilai - standar).toFixed(2));
+                            }
+                        }
+
+                        if (gap !== null && gap < 0) {
+                            const key = aspek.toLowerCase();
+                            kompetensiNegatif.push({
+                                aspek: aspek,
+                                nilai: nilai,
+                                standar: standar,
+                                gap: gap,
+                                customKlasikal: klasikalMap[key] || null,
+                                customNonKlasikal: nonKlasikalMap[key] || null,
+                                customMandiri: mandiriMap[key] || null
+                            });
+                        }
+                    });
+                }
+
+                // Ekstrak Kompetensi Teknis (JPM Teknis %, Detail Gap Teknis, Saran Pengembangan Teknis)
+                let jpmTeknisStr = "-";
+                if (colJpmTeknis && row[colJpmTeknis] !== undefined && row[colJpmTeknis] !== null && String(row[colJpmTeknis]).trim() !== "") {
+                    const jtRaw = row[colJpmTeknis];
+                    if (typeof jtRaw === "number") {
+                        const pct = jtRaw <= 2.5 ? (jtRaw * 100) : jtRaw;
+                        jpmTeknisStr = pct.toFixed(2).replace(".", ",") + " %";
+                    } else {
+                        jpmTeknisStr = String(jtRaw).trim();
+                        if (!jpmTeknisStr.includes("%")) jpmTeknisStr += " %";
+                    }
+                }
+
+                const rawGapTeknis = colDetailGapTeknis ? String(row[colDetailGapTeknis] || "").trim() : "";
+                const rawSaranTeknis = colSaranTeknis ? String(row[colSaranTeknis] || "").trim() : "";
+
+                const teknisData = {
+                    jpmTeknis: jpmTeknisStr,
+                    detailGap: rawGapTeknis && rawGapTeknis !== "-" ? rawGapTeknis : "",
+                    saranItems: []
+                };
+
+                if (rawSaranTeknis && rawSaranTeknis !== "-" && rawSaranTeknis.toLowerCase() !== "x") {
+                    // Pecah poin saran pengembangan teknis berdasarkan baris atau tanda strip (-)
+                    const lines = rawSaranTeknis
+                        .split(/\r?\n-\s*|\r?\n/)
+                        .map(l => l.replace(/^-\s*/, "").trim())
+                        .filter(l => l !== "" && l !== "-");
+                    teknisData.saranItems = lines;
+                }
+
+                result.push({
+                    nama,
+                    nip,
+                    jabatan,
+                    standarLevel: stdLevel,
+                    jpm: jpmStr,
+                    kompetensi: kompetensiNegatif,
+                    teknis: teknisData
+                });
+            });
+
+            if (result.length > 0) {
+                employeesData = result;
+                populateEmployeeDropdown();
+                renderDocument();
+            }
+        }
+
+        function populateEmployeeDropdown() {
+            const select = document.getElementById('filter-pegawai');
+            select.innerHTML = `
+                <option value="ALL">Tampilkan Semua Pegawai (${employeesData.length} Orang) + Ringkasan</option>
+                <option value="SUMMARY_ONLY">Hanya Halaman Ringkasan Pegawai</option>
+            `;
+            employeesData.forEach((emp, idx) => {
+                const opt = document.createElement('option');
+                opt.value = String(idx);
+                opt.textContent = `${idx + 1}. ${emp.nama}`;
+                select.appendChild(opt);
+            });
+        }
+
+        // =========================================================================
+        // 5. FORMAT ANGKA INDONESIA (KOMA UNTUK DESIMAL)
+        // =========================================================================
+        function fmtNum(num) {
+            if (num === null || num === undefined || isNaN(num)) return "-";
+            return Number.isInteger(num) ? String(num) : String(num).replace(".", ",");
+        }
+
+        // =========================================================================
+        // 6. KOMPONEN HEADER & FOOTER SETIAP HALAMAN PDF
+        // =========================================================================
+        function createPageHeader(judul, subjudul) {
+            return `
+                <div class="border-b-2 border-slate-900 pb-3 mb-4">
+                    <div>
+                        <div class="font-extrabold text-sm text-slate-900 uppercase tracking-tight leading-snug">${judul}</div>
+                        <div class="text-xs font-semibold text-sky-800">${subjudul}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function createPageFooter(tanggalCetak, pageNum, totalPages) {
+            return `
+                <div class="mt-auto pt-3 border-t border-slate-300 flex justify-between items-center text-[8pt] text-slate-600">
+                    <span>Tanggal Cetak: ${tanggalCetak}</span>
+                    <span>Halaman ${pageNum} dari ${totalPages}</span>
+                </div>
+            `;
+        }
+
+        // =========================================================================
+        // 7. RENDER HALAMAN RINGKASAN & HALAMAN DETAIL PER PEGAWAI
+        // =========================================================================
+        function renderDocument() {
+            const container = document.getElementById('preview-container');
+            const judul = document.getElementById('input-judul').value || "PENGEMBANGAN KOMPETENSI PEGAWAI";
+            const subjudul = document.getElementById('input-subjudul').value || "Kementerian Kelautan dan Perikanan";
+            const tanggalCetak = document.getElementById('input-tanggal').value;
+            const filterVal = document.getElementById('filter-pegawai').value;
+            const optTeknis = document.getElementById('opt-teknis').value;
+
+            const pagesHtml = [];
+
+            // A. HALAMAN RINGKASAN PEGAWAI (12 Pegawai per halaman agar pas di A4)
+            if (filterVal === "ALL" || filterVal === "SUMMARY_ONLY") {
+                const rowsPerPage = 12;
+                const totalSummaryPages = Math.max(1, Math.ceil(employeesData.length / rowsPerPage));
+
+                for (let p = 0; p < totalSummaryPages; p++) {
+                    const slice = employeesData.slice(p * rowsPerPage, (p + 1) * rowsPerPage);
+                    let rowsHtml = "";
+
+                    slice.forEach((emp, idx) => {
+                        const globalNo = p * rowsPerPage + idx + 1;
+                        const gapListHtml = emp.kompetensi.length > 0
+                            ? emp.kompetensi.map(k => `<div>${k.aspek} (Gap ${fmtNum(k.gap)})</div>`).join("")
+                            : `<div class="text-slate-500 italic">Tidak ada gap negatif</div>`;
+
+                        rowsHtml += `
+                            <tr>
+                                <td class="text-center font-semibold">${globalNo}</td>
+                                <td>
+                                    <div class="font-bold text-slate-900">${emp.nama}</div>
+                                    <div class="text-[8.5pt] text-slate-700">NIP. ${emp.nip}</div>
+                                </td>
+                                <td>${emp.jabatan}</td>
+                                <td class="text-center font-semibold whitespace-nowrap">${emp.jpm}</td>
+                                <td class="text-[8.5pt] leading-snug">${gapListHtml}</td>
+                            </tr>
+                        `;
+                    });
+
+                    const summaryTitle = p === 0
+                        ? `<div class="font-bold text-xs uppercase bg-slate-100 border border-slate-400 px-3 py-1.5 mb-2 text-slate-900">RINGKASAN PEGAWAI (${employeesData.length} ORANG)</div>`
+                        : "";
+
+                    pagesHtml.push(`
+                        ${summaryTitle}
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 5%;">NO</th>
+                                    <th style="width: 28%;">NAMA / NIP</th>
+                                    <th style="width: 25%;">JABATAN</th>
+                                    <th style="width: 11%;">JPM</th>
+                                    <th style="width: 31%;">ASPEK KOMPETENSI DENGAN GAP NEGATIF</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${rowsHtml}
+                            </tbody>
+                        </table>
+                    `);
+                }
+            }
+
+            // B. HALAMAN DETAIL PER PEGAWAI
+            if (filterVal !== "SUMMARY_ONLY") {
+                const targetEmployees = filterVal === "ALL"
+                    ? employeesData.map((emp, idx) => ({ emp, num: idx + 1 }))
+                    : [{ emp: employeesData[parseInt(filterVal)], num: parseInt(filterVal) + 1 }];
+
+                targetEmployees.forEach(({ emp, num }) => {
+                    if (!emp) return;
+
+                    // Bagi aspek kompetensi per halaman (maks 2 aspek detail per halaman agar rapi seperti PDF asli)
+                    const aspekChunks = [];
+                    if (emp.kompetensi.length === 0) {
+                        aspekChunks.push([]);
+                    } else {
+                        for (let i = 0; i < emp.kompetensi.length; i += 2) {
+                            aspekChunks.push(emp.kompetensi.slice(i, i + 2));
+                        }
+                    }
+
+                    aspekChunks.forEach((chunk, chunkIdx) => {
+                        let pageBody = "";
+
+                        // Jika halaman pertama pegawai ini, tampilkan Identitas & Tabel Detail Gap
+                        if (chunkIdx === 0) {
+                            const detailRows = emp.kompetensi.length > 0
+                                ? emp.kompetensi.map((k, kIdx) => `
+                                    <tr>
+                                        <td class="text-center">${kIdx + 1}</td>
+                                        <td class="font-medium">${k.aspek}</td>
+                                        <td class="text-center">${fmtNum(k.nilai)}</td>
+                                        <td class="text-center">${fmtNum(k.standar)}</td>
+                                        <td class="text-center font-bold text-red-700">${fmtNum(k.gap)}</td>
+                                    </tr>
+                                `).join("")
+                                : `<tr><td colspan="5" class="text-center text-slate-500 italic">Tidak terdapat gap kompetensi negatif</td></tr>`;
+
+                            pageBody += `
+                                <div class="font-extrabold text-sm text-slate-900 mb-2 uppercase">${num}. ${emp.nama}</div>
+                                <table class="sub-table mb-3">
+                                    <tr><td class="label-col">NAMA</td><td class="font-bold">${emp.nama}</td></tr>
+                                    <tr><td class="label-col">NIP</td><td>${emp.nip}</td></tr>
+                                    <tr><td class="label-col">JABATAN</td><td>${emp.jabatan}</td></tr>
+                                    <tr><td class="label-col">STANDARD LEVEL</td><td>${emp.standarLevel}</td></tr>
+                                    <tr><td class="label-col">JPM</td><td class="font-semibold">${emp.jpm}</td></tr>
+                                </table>
+
+                                <div class="font-bold text-xs uppercase text-slate-800 mb-1">DETAIL GAP KOMPETENSI NEGATIF</div>
+                                <table class="doc-table mb-3">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 7%;">NO</th>
+                                            <th style="width: 51%;">ASPEK KOMPETENSI</th>
+                                            <th style="width: 14%;">NILAI</th>
+                                            <th style="width: 14%;">STANDAR</th>
+                                            <th style="width: 14%;">GAP</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${detailRows}
+                                    </tbody>
+                                </table>
+                            `;
+                        }
+
+                        // Render Rincian Klasikal, Non Klasikal, dan Pengembangan Mandiri per Aspek
+                        chunk.forEach(item => {
+                            const lvlKey = item.standar >= 3 ? "level3" : "level2";
+                            const ref = (KAMUS_KOMPETENSI[item.aspek] && KAMUS_KOMPETENSI[item.aspek][lvlKey]) || {
+                                klasikalUtama: ["Pelatihan Teknis dan Fungsional Terkait " + item.aspek],
+                                klasikalPenunjang: [],
+                                nonKlasikal: ["Coaching & Mentoring di Unit Kerja"],
+                                mandiri: ["Melakukan pembelajaran mandiri dan evaluasi berkala terkait aspek " + item.aspek]
+                            };
+
+                            // Gunakan teks langsung dari Excel jika tersedia, jika tidak (misal berisi 'x') gunakan kamus standar KKP
+                            let klasikalBodyHtml = "";
+                            if (item.customKlasikal) {
+                                klasikalBodyHtml = item.customKlasikal.split(/\r?\n/).map(line => {
+                                    const isHeader = line.toLowerCase().includes("rekomendasi pelatihan") || line.toLowerCase().includes("klasikal penunjang");
+                                    return `<div class="${isHeader ? 'font-bold mt-1 first:mt-0' : ''}">${line}</div>`;
+                                }).join("");
+                            } else {
+                                const utamaHtml = ref.klasikalUtama.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
+                                const penunjangHtml = ref.klasikalPenunjang.length > 0
+                                    ? `<div class="font-bold mt-1.5">Klasikal penunjang lainnya:</div>` + ref.klasikalPenunjang.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("")
+                                    : "";
+                                klasikalBodyHtml = `<div class="font-bold">Rekomendasi Pelatihan:</div>${utamaHtml}${penunjangHtml}`;
+                            }
+
+                            let nonKlasikalBodyHtml = "";
+                            if (item.customNonKlasikal) {
+                                nonKlasikalBodyHtml = item.customNonKlasikal.split(/\r?\n/).map(line => {
+                                    const isHeader = line.toLowerCase().includes("bentuk kegiatan");
+                                    return `<div class="${isHeader ? 'font-bold' : ''}">${line}</div>`;
+                                }).join("");
+                            } else {
+                                const nonKlasikalHtml = ref.nonKlasikal.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
+                                nonKlasikalBodyHtml = `<div class="font-bold">Bentuk Kegiatan:</div>${nonKlasikalHtml}`;
+                            }
+
+                            let mandiriBodyHtml = "";
+                            if (item.customMandiri) {
+                                mandiriBodyHtml = item.customMandiri.split(/\r?\n/).filter(Boolean).map(line => `<div class="flex gap-1.5"><span>•</span><span>${line.replace(/^[•\-]\s*/, "")}</span></div>`).join("");
+                            } else {
+                                mandiriBodyHtml = ref.mandiri.map(t => `<div class="flex gap-1.5"><span>•</span><span>${t}</span></div>`).join("");
+                            }
+
+                            pageBody += `
+                                <div class="aspek-block mb-3">
+                                    <div class="section-banner">
+                                        ASPEK KOMPETENSI: ${item.aspek.toUpperCase()} | Nilai ${fmtNum(item.nilai)} / Standar ${fmtNum(item.standar)} (Gap ${fmtNum(item.gap)})
+                                    </div>
+                                    <table class="sub-table">
+                                        <tr>
+                                            <td class="label-col">KLASIKAL</td>
+                                            <td class="leading-snug">
+                                                ${klasikalBodyHtml}
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td class="label-col">NON KLASIKAL</td>
+                                            <td class="leading-snug">
+                                                ${nonKlasikalBodyHtml}
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td class="label-col">PENGEMBANGAN MANDIRI</td>
+                                            <td class="leading-snug space-y-1">
+                                                ${mandiriBodyHtml}
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </div>
+                            `;
+                        });
+
+                        // Jika ini chunk terakhir untuk pegawai ini, tambahkan blok PENGEMBANGAN KOMPETENSI TEKNIS
+                        if (chunkIdx === aspekChunks.length - 1 && optTeknis !== "HIDE") {
+                            const tek = emp.teknis || {};
+                            const hasTeknisData = (tek.jpmTeknis && tek.jpmTeknis !== "-") || tek.detailGap || (tek.saranItems && tek.saranItems.length > 0) || Array.isArray(tek);
+                            
+                            let teknisContent = `<table class="sub-table"><tr><td class="label-col">KOMPETENSI TEKNIS</td><td>-</td></tr></table>`;
+                            
+                            if (Array.isArray(tek) && tek.length > 0) {
+                                // Untuk data contoh bawaan
+                                teknisContent = `<table class="sub-table">` + tek.map(t => `
+                                    <tr>
+                                        <td class="label-col">${t.judul}</td>
+                                        <td class="leading-snug space-y-1">
+                                            ${t.items.map(it => `<div class="flex gap-1.5"><span>•</span><span>${it}</span></div>`).join("")}
+                                        </td>
+                                    </tr>
+                                `).join("") + `</table>`;
+                            } else if (!Array.isArray(tek) && hasTeknisData) {
+                                const gapTeknisHtml = tek.detailGap
+                                    ? tek.detailGap.split(/\r?\n/).filter(Boolean).map(l => `<div>${l}</div>`).join("")
+                                    : "-";
+                                const saranTeknisHtml = (tek.saranItems && tek.saranItems.length > 0)
+                                    ? tek.saranItems.map(it => `<div class="flex gap-1.5"><span>•</span><span>${it}</span></div>`).join("")
+                                    : "-";
+
+                                teknisContent = `
+                                    <table class="sub-table">
+                                        <tr>
+                                            <td class="label-col">JPM TEKNIS %</td>
+                                            <td class="font-semibold">${tek.jpmTeknis || "-"}</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="label-col">DETAIL GAP TEKNIS</td>
+                                            <td class="leading-snug space-y-0.5">${gapTeknisHtml}</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="label-col">SARAN PENGEMBANGAN TEKNIS</td>
+                                            <td class="leading-snug space-y-1">${saranTeknisHtml}</td>
+                                        </tr>
+                                    </table>
+                                `;
+                            }
+
+                            pageBody += `
+                                <div class="aspek-block mt-2">
+                                    <div class="section-banner" style="background-color: #0f172a;">PENGEMBANGAN KOMPETENSI TEKNIS</div>
+                                    ${teknisContent}
+                                </div>
+                            `;
+                        }
+
+                        pagesHtml.push(pageBody);
+                    });
+                });
+            }
+
+            // Bungkus semua halaman dengan Kop Header & Nomor Halaman Footer
+            const totalPages = pagesHtml.length;
+            container.innerHTML = pagesHtml.map((content, idx) => `
+                <div class="page-sheet">
+                    ${createPageHeader(judul, subjudul)}
+                    <div class="flex-1">
+                        ${content}
+                    </div>
+                    ${createPageFooter(tanggalCetak, idx + 1, totalPages)}
+                </div>
+            `).join("");
+        }
+
+        // =========================================================================
+        // 8. UNDUH TEMPLATE EXCEL CONTOH (AGAR FORMAT HEADER SELALU SESUAI)
+        // =========================================================================
+        function downloadSampleExcel() {
+            const sampleData = [
+                {
+                    "NO": 1,
+                    "NAMA": "AFRIZON S.Sos",
+                    "NIP": "197504172005021001",
+                    "JABATAN": "Analis Pengusahaan Jasa Kelautan Ahli Muda",
+                    "STANDAR LEVEL": 3,
+                    "JPM Komp %": "81,48 %",
+                    "Integritas": 1,
+                    "Kerja Sama": 1,
+                    "Komunikasi": 2,
+                    "Mengelola Perubahan": 3,
+                    "Orientasi pada Hasil": 3,
+                    "Pelayanan Publik": 2,
+                    "Pengambilan Keputusan": 3,
+                    "Pengembangan Diri dan Orang Lain": 3,
+                    "Perekat Bangsa": 3,
+                    "Kompetensi Teknis": "-"
+                },
+                {
+                    "NO": 2,
+                    "NAMA": "AMALIA SEKAR AYUNINGTYAS S.Si.",
+                    "NIP": "200203252025062001",
+                    "JABATAN": "Analis Pengusahaan Jasa Kelautan Ahli Pertama",
+                    "STANDAR LEVEL": 2,
+                    "JPM Komp %": "105,56 %",
+                    "Integritas": 2,
+                    "Kerja Sama": 2,
+                    "Komunikasi": 2,
+                    "Mengelola Perubahan": 2,
+                    "Orientasi pada Hasil": 2,
+                    "Pelayanan Publik": 2,
+                    "Pengambilan Keputusan": 1,
+                    "Pengembangan Diri dan Orang Lain": 2,
+                    "Perekat Bangsa": 2,
+                    "Kompetensi Teknis": "-"
+                }
+            ];
+
+            const ws = XLSX.utils.json_to_sheet(sampleData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Rekap_Gap_Kompetensi");
+            XLSX.writeFile(wb, "Template_Rekap_Gap_Kompetensi_PSDKP.xlsx");
+        }
+    </script>
+</body>
+</html>
