@@ -108,6 +108,7 @@
                 margin: 0 !important;
                 padding: 11mm 14mm !important;
                 box-shadow: none !important;
+                overflow: visible !important;
                 page-break-after: always;
                 break-after: page;
                 page-break-inside: avoid;
@@ -1127,7 +1128,27 @@
 
         // =========================================================================
         // 7. RENDER HALAMAN RINGKASAN & HALAMAN DETAIL PER PEGAWAI
+        //    Menggunakan Pengukuran Tinggi Aktual (DOM Pixel Measurement) agar
+        //    setiap halaman terisi maksimal tanpa over, dan otomatis tersambung
+        //    ke halaman berikutnya jika melebihi batas tinggi kertas A4.
         // =========================================================================
+        function createMeasurer() {
+            const box = document.createElement('div');
+            box.style.position = 'fixed';
+            box.style.left = '-9999px';
+            box.style.top = '0';
+            box.style.width = '182mm'; // Lebar area konten dalam A4 (210mm - 28mm padding)
+            box.style.visibility = 'hidden';
+            box.style.pointerEvents = 'none';
+            document.body.appendChild(box);
+            return box;
+        }
+
+        function measureHtmlHeight(measurer, html) {
+            measurer.innerHTML = html;
+            return measurer.offsetHeight;
+        }
+
         function renderDocument() {
             const container = document.getElementById('preview-container');
             const judul = document.getElementById('input-judul').value || "PENGEMBANGAN KOMPETENSI PEGAWAI";
@@ -1136,34 +1157,43 @@
             const filterVal = document.getElementById('filter-pegawai').value;
             const optTeknis = document.getElementById('opt-teknis').value;
 
+            const measurer = createMeasurer();
+            // Tinggi bersih area konten dalam 1 lembar A4 (296mm - padding atas/bawah - header - footer) ≈ 865px
+            const MAX_CONTENT_HEIGHT_PX = 865;
+
             const pagesHtml = [];
 
-            // A. HALAMAN RINGKASAN PEGAWAI (Paginasi Dinamis Berdasarkan Tinggi Baris agar Tidak Pernah Terpotong)
+            // A. HALAMAN RINGKASAN PEGAWAI (Ukur tinggi riil setiap baris tabel agar muat maksimal & sambung ke halaman berikut bila penuh)
             if (filterVal === "ALL" || filterVal === "SUMMARY_ONLY") {
-                const maxLineUnitsPerPage = 38; // Kapasitas aman tinggi baris dalam 1 halaman A4
+                const tableHeadHtml = `
+                    <thead>
+                        <tr>
+                            <th style="width: 5%;">NO</th>
+                            <th style="width: 28%;">NAMA / NIP</th>
+                            <th style="width: 25%;">JABATAN</th>
+                            <th style="width: 11%;">JPM</th>
+                            <th style="width: 31%;">ASPEK GAP NEGATIF</th>
+                        </tr>
+                    </thead>
+                `;
+
                 const summaryPages = [];
                 let currentRows = [];
-                let currentUnits = 4; // Ruang untuk banner judul ringkasan di halaman pertama
+
+                const buildSummaryTable = (rows, isFirstPage) => {
+                    const titleBanner = isFirstPage
+                        ? `<div class="font-bold text-xs uppercase bg-slate-100 border border-slate-400 px-3 py-1.5 mb-2 text-slate-900">RINGKASAN PEGAWAI (${employeesData.length} ORANG)</div>`
+                        : "";
+                    return `${titleBanner}<table class="doc-table">${tableHeadHtml}<tbody>${rows.join("")}</tbody></table>`;
+                };
 
                 employeesData.forEach((emp, idx) => {
                     const globalNo = idx + 1;
-                    // Hitung estimasi tinggi baris berdasarkan jumlah aspek gap negatif & panjang nama/jabatan
-                    const gapCount = Math.max(1, emp.kompetensi.length);
-                    const nameLines = Math.ceil(emp.nama.length / 26) + 1;
-                    const jabLines = Math.ceil(emp.jabatan.length / 24);
-                    const rowUnits = Math.max(gapCount, nameLines, jabLines) + 0.8;
-
-                    if (currentRows.length > 0 && (currentUnits + rowUnits > maxLineUnitsPerPage)) {
-                        summaryPages.push(currentRows);
-                        currentRows = [];
-                        currentUnits = 0;
-                    }
-
                     const gapListHtml = emp.kompetensi.length > 0
                         ? emp.kompetensi.map(k => `<div>${k.aspek} (Gap ${fmtNum(k.gap)})</div>`).join("")
                         : `<div class="text-slate-500 italic">Tidak ada gap negatif</div>`;
 
-                    currentRows.push(`
+                    const rowHtml = `
                         <tr>
                             <td class="text-center font-semibold">${globalNo}</td>
                             <td>
@@ -1174,44 +1204,30 @@
                             <td class="text-center font-semibold whitespace-nowrap">${emp.jpm}</td>
                             <td class="text-[8.5pt] leading-snug">${gapListHtml}</td>
                         </tr>
-                    `);
-                    currentUnits += rowUnits;
+                    `;
+
+                    const isFirst = summaryPages.length === 0;
+                    const testHtml = buildSummaryTable([...currentRows, rowHtml], isFirst);
+                    const measuredH = measureHtmlHeight(measurer, testHtml);
+
+                    if (currentRows.length > 0 && measuredH > MAX_CONTENT_HEIGHT_PX) {
+                        summaryPages.push(buildSummaryTable(currentRows, isFirst));
+                        currentRows = [rowHtml];
+                    } else {
+                        currentRows.push(rowHtml);
+                    }
                 });
 
                 if (currentRows.length > 0) {
-                    summaryPages.push(currentRows);
+                    summaryPages.push(buildSummaryTable(currentRows, summaryPages.length === 0));
+                } else if (summaryPages.length === 0) {
+                    summaryPages.push(buildSummaryTable([`<tr><td colspan="5" class="text-center italic text-slate-500">Belum ada data pegawai</td></tr>`], true));
                 }
 
-                if (summaryPages.length === 0) {
-                    summaryPages.push([`<tr><td colspan="5" class="text-center italic text-slate-500">Belum ada data pegawai</td></tr>`]);
-                }
-
-                summaryPages.forEach((rowsArr, p) => {
-                    const summaryTitle = p === 0
-                        ? `<div class="font-bold text-xs uppercase bg-slate-100 border border-slate-400 px-3 py-1.5 mb-2 text-slate-900">RINGKASAN PEGAWAI (${employeesData.length} ORANG)</div>`
-                        : "";
-
-                    pagesHtml.push(`
-                        ${summaryTitle}
-                        <table class="doc-table">
-                            <thead>
-                                <tr>
-                                    <th style="width: 5%;">NO</th>
-                                    <th style="width: 28%;">NAMA / NIP</th>
-                                    <th style="width: 25%;">JABATAN</th>
-                                    <th style="width: 11%;">JPM</th>
-                                    <th style="width: 31%;">ASPEK GAP NEGATIF</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${rowsArr.join("")}
-                            </tbody>
-                        </table>
-                    `);
-                });
+                summaryPages.forEach(pHtml => pagesHtml.push(pHtml));
             }
 
-            // B. HALAMAN DETAIL PER PEGAWAI
+            // B. HALAMAN DETAIL PER PEGAWAI (Ukur tinggi riil setiap blok agar terisi optimal & otomatis sambung ke halaman berikut jika over)
             if (filterVal !== "SUMMARY_ONLY") {
                 const targetEmployees = filterVal === "ALL"
                     ? employeesData.map((e, i) => ({ emp: e, num: i + 1 }))
@@ -1220,216 +1236,182 @@
                 targetEmployees.forEach(({ emp, num }) => {
                     if (!emp) return;
 
-                    // Bagi aspek kompetensi secara proporsional:
-                    // - Halaman 1 pegawai memuat Identitas + Tabel Ringkasan Gap + maksimal 1 aspek kompetensi
-                    // - Halaman berikutnya memuat maksimal 2 aspek kompetensi (atau 1 jika teksnya sangat panjang)
-                    const aspekChunks = [];
-                    if (emp.kompetensi.length === 0) {
-                        aspekChunks.push([]);
-                    } else {
-                        // Halaman pertama pegawai: ambil 1 aspek agar tidak meluber dari A4
-                        aspekChunks.push(emp.kompetensi.slice(0, 1));
-                        let idxAspek = 1;
-                        while (idxAspek < emp.kompetensi.length) {
-                            const currItem = emp.kompetensi[idxAspek];
-                            const nextItem = emp.kompetensi[idxAspek + 1];
-                            const currLen = (currItem.customKlasikal || "").length + (currItem.customNonKlasikal || "").length + (currItem.customMandiri || "").length;
-                            const nextLen = nextItem ? ((nextItem.customKlasikal || "").length + (nextItem.customNonKlasikal || "").length + (nextItem.customMandiri || "").length) : 0;
-                            
-                            // Jika kombinasi 2 aspek terlalu panjang untuk 1 halaman A4, pisahkan jadi 1 aspek per halaman
-                            if (nextItem && (currLen + nextLen > 1650 || currLen > 950 || nextLen > 950)) {
-                                aspekChunks.push([currItem]);
-                                idxAspek += 1;
-                            } else if (nextItem) {
-                                aspekChunks.push([currItem, nextItem]);
-                                idxAspek += 2;
-                            } else {
-                                aspekChunks.push([currItem]);
-                                idxAspek += 1;
-                            }
+                    const detailRows = emp.kompetensi.length > 0
+                        ? emp.kompetensi.map((k, kIdx) => `
+                            <tr>
+                                <td class="text-center">${kIdx + 1}</td>
+                                <td class="font-medium">${k.aspek}</td>
+                                <td class="text-center">${fmtNum(k.nilai)}</td>
+                                <td class="text-center">${fmtNum(k.standar)}</td>
+                                <td class="text-center font-bold text-red-700">${fmtNum(k.gap)}</td>
+                            </tr>
+                        `).join("")
+                        : `<tr><td colspan="5" class="text-center text-slate-500 italic">Tidak terdapat gap kompetensi negatif</td></tr>`;
+
+                    const introBlockHtml = `
+                        <div class="font-extrabold text-xs text-slate-900 mb-1.5 uppercase">${num}. ${emp.nama}</div>
+                        <table class="sub-table mb-2">
+                            <tr><td class="label-col">NAMA</td><td class="font-bold">${emp.nama}</td></tr>
+                            <tr><td class="label-col">NIP</td><td>${emp.nip}</td></tr>
+                            <tr><td class="label-col">JABATAN</td><td>${emp.jabatan}</td></tr>
+                            <tr><td class="label-col">STANDARD LEVEL</td><td>${emp.standarLevel}</td></tr>
+                            <tr><td class="label-col">JPM</td><td class="font-semibold">${emp.jpm}</td></tr>
+                        </table>
+
+                        <div class="font-bold text-[8.5pt] uppercase text-slate-800 mb-1">DETAIL GAP KOMPETENSI NEGATIF</div>
+                        <table class="doc-table mb-2">
+                            <thead>
+                                <tr>
+                                    <th style="width: 7%;">NO</th>
+                                    <th style="width: 51%;">ASPEK KOMPETENSI</th>
+                                    <th style="width: 14%;">NILAI</th>
+                                    <th style="width: 14%;">STANDAR</th>
+                                    <th style="width: 14%;">GAP</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${detailRows}
+                            </tbody>
+                        </table>
+                    `;
+
+                    // Siapkan seluruh blok aspek milik pegawai ini
+                    const aspectBlocksHtml = emp.kompetensi.map(item => {
+                        const lvlKey = item.standar >= 3 ? "level3" : "level2";
+                        const ref = (KAMUS_KOMPETENSI[item.aspek] && KAMUS_KOMPETENSI[item.aspek][lvlKey]) || {
+                            klasikalUtama: ["Pelatihan Teknis dan Fungsional Terkait " + item.aspek],
+                            klasikalPenunjang: [],
+                            nonKlasikal: ["Coaching & Mentoring di Unit Kerja"],
+                            mandiri: ["Melakukan pembelajaran mandiri dan evaluasi berkala terkait aspek " + item.aspek]
+                        };
+
+                        let klasikalBodyHtml = "";
+                        if (item.customKlasikal) {
+                            klasikalBodyHtml = item.customKlasikal.split(/\r?\n/).map(line => {
+                                const isHeader = line.toLowerCase().includes("rekomendasi pelatihan") || line.toLowerCase().includes("klasikal penunjang");
+                                return `<div class="${isHeader ? 'font-bold mt-1 first:mt-0' : ''}">${line}</div>`;
+                            }).join("");
+                        } else {
+                            const utamaHtml = ref.klasikalUtama.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
+                            const penunjangHtml = ref.klasikalPenunjang.length > 0
+                                ? `<div class="font-bold mt-1.5">Klasikal penunjang lainnya:</div>` + ref.klasikalPenunjang.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("")
+                                : "";
+                            klasikalBodyHtml = `<div class="font-bold">Rekomendasi Pelatihan:</div>${utamaHtml}${penunjangHtml}`;
                         }
+
+                        let nonKlasikalBodyHtml = "";
+                        if (item.customNonKlasikal) {
+                            nonKlasikalBodyHtml = item.customNonKlasikal.split(/\r?\n/).map(line => {
+                                const isHeader = line.toLowerCase().includes("bentuk kegiatan");
+                                return `<div class="${isHeader ? 'font-bold' : ''}">${line}</div>`;
+                            }).join("");
+                        } else {
+                            const nonKlasikalHtml = ref.nonKlasikal.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
+                            nonKlasikalBodyHtml = `<div class="font-bold">Bentuk Kegiatan:</div>${nonKlasikalHtml}`;
+                        }
+
+                        let mandiriBodyHtml = "";
+                        if (item.customMandiri) {
+                            mandiriBodyHtml = item.customMandiri.split(/\r?\n/).filter(Boolean).map(line => `<div class="flex gap-1.5"><span>•</span><span>${line.replace(/^[•\-]\s*/, "")}</span></div>`).join("");
+                        } else {
+                            mandiriBodyHtml = ref.mandiri.map(t => `<div class="flex gap-1.5"><span>•</span><span>${t}</span></div>`).join("");
+                        }
+
+                        return `
+                            <div class="aspek-block mb-2.5">
+                                <div class="section-banner">
+                                    ASPEK KOMPETENSI: ${item.aspek.toUpperCase()} | Nilai ${fmtNum(item.nilai)} / Standar ${fmtNum(item.standar)} (Gap ${fmtNum(item.gap)})
+                                </div>
+                                <table class="sub-table">
+                                    <tr>
+                                        <td class="label-col">KLASIKAL</td>
+                                        <td class="leading-snug">${klasikalBodyHtml}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="label-col">NON KLASIKAL</td>
+                                        <td class="leading-snug">${nonKlasikalBodyHtml}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="label-col">PENGEMBANGAN MANDIRI</td>
+                                        <td class="leading-snug space-y-0.5">${mandiriBodyHtml}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                        `;
+                    });
+
+                    // Siapkan blok PENGEMBANGAN KOMPETENSI TEKNIS
+                    const allBlocks = [...aspectBlocksHtml];
+                    if (optTeknis !== "HIDE") {
+                        const tek = emp.teknis || {};
+                        const hasTeknisData = (tek.jpmTeknis && tek.jpmTeknis !== "-") || tek.detailGap || (tek.saranItems && tek.saranItems.length > 0) || Array.isArray(tek);
+                        let teknisContent = `<table class="sub-table"><tr><td class="label-col">KOMPETENSI TEKNIS</td><td>-</td></tr></table>`;
+
+                        if (Array.isArray(tek) && tek.length > 0) {
+                            teknisContent = `<table class="sub-table">` + tek.map(t => `
+                                <tr>
+                                    <td class="label-col">${t.judul}</td>
+                                    <td class="leading-snug space-y-0.5">
+                                        ${t.items.map(it => `<div class="flex gap-1.5"><span>•</span><span>${it}</span></div>`).join("")}
+                                    </td>
+                                </tr>
+                            `).join("") + `</table>`;
+                        } else if (!Array.isArray(tek) && hasTeknisData) {
+                            const gapTeknisHtml = tek.detailGap
+                                ? tek.detailGap.split(/\r?\n/).filter(Boolean).map(l => `<div>${l}</div>`).join("")
+                                : "-";
+                            const saranTeknisHtml = (tek.saranItems && tek.saranItems.length > 0)
+                                ? tek.saranItems.map(it => `<div class="flex gap-1.5"><span>•</span><span>${it}</span></div>`).join("")
+                                : "-";
+
+                            teknisContent = `
+                                <table class="sub-table">
+                                    <tr>
+                                        <td class="label-col">JPM TEKNIS %</td>
+                                        <td class="font-semibold">${tek.jpmTeknis || "-"}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="label-col">DETAIL GAP TEKNIS</td>
+                                        <td class="leading-snug space-y-0.5">${gapTeknisHtml}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="label-col">SARAN PENGEMBANGAN TEKNIS</td>
+                                        <td class="leading-snug space-y-0.5">${saranTeknisHtml}</td>
+                                    </tr>
+                                </table>
+                            `;
+                        }
+
+                        allBlocks.push(`
+                            <div class="aspek-block mt-1">
+                                <div class="section-banner" style="background-color: #0f172a;">PENGEMBANGAN KOMPETENSI TEKNIS</div>
+                                ${teknisContent}
+                            </div>
+                        `);
                     }
 
-                    aspekChunks.forEach((chunk, chunkIdx) => {
-                        let pageBody = "";
+                    // Susun blok per halaman berdasarkan pengukuran tinggi aktual DOM
+                    let currentPageContent = introBlockHtml;
+                    allBlocks.forEach(blockHtml => {
+                        const testCombined = currentPageContent + blockHtml;
+                        const measuredH = measureHtmlHeight(measurer, testCombined);
 
-                        // Jika halaman pertama pegawai ini, tampilkan Identitas & Tabel Detail Gap
-                        if (chunkIdx === 0) {
-                            const detailRows = emp.kompetensi.length > 0
-                                ? emp.kompetensi.map((k, kIdx) => `
-                                    <tr>
-                                        <td class="text-center">${kIdx + 1}</td>
-                                        <td class="font-medium">${k.aspek}</td>
-                                        <td class="text-center">${fmtNum(k.nilai)}</td>
-                                        <td class="text-center">${fmtNum(k.standar)}</td>
-                                        <td class="text-center font-bold text-red-700">${fmtNum(k.gap)}</td>
-                                    </tr>
-                                `).join("")
-                                : `<tr><td colspan="5" class="text-center text-slate-500 italic">Tidak terdapat gap kompetensi negatif</td></tr>`;
-
-                            pageBody += `
-                                <div class="font-extrabold text-xs text-slate-900 mb-1.5 uppercase">${num}. ${emp.nama}</div>
-                                <table class="sub-table mb-2">
-                                    <tr><td class="label-col">NAMA</td><td class="font-bold">${emp.nama}</td></tr>
-                                    <tr><td class="label-col">NIP</td><td>${emp.nip}</td></tr>
-                                    <tr><td class="label-col">JABATAN</td><td>${emp.jabatan}</td></tr>
-                                    <tr><td class="label-col">STANDARD LEVEL</td><td>${emp.standarLevel}</td></tr>
-                                    <tr><td class="label-col">JPM</td><td class="font-semibold">${emp.jpm}</td></tr>
-                                </table>
-
-                                <div class="font-bold text-[8.5pt] uppercase text-slate-800 mb-1">DETAIL GAP KOMPETENSI NEGATIF</div>
-                                <table class="doc-table mb-2">
-                                    <thead>
-                                        <tr>
-                                            <th style="width: 7%;">NO</th>
-                                            <th style="width: 51%;">ASPEK KOMPETENSI</th>
-                                            <th style="width: 14%;">NILAI</th>
-                                            <th style="width: 14%;">STANDAR</th>
-                                            <th style="width: 14%;">GAP</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        ${detailRows}
-                                    </tbody>
-                                </table>
-                            `;
+                        if (currentPageContent !== "" && measuredH > MAX_CONTENT_HEIGHT_PX) {
+                            pagesHtml.push(currentPageContent);
+                            // Halaman lanjutan otomatis membawa judul kecil nama pegawai agar konteks tetap jelas
+                            currentPageContent = `<div class="text-[8pt] font-bold text-slate-500 uppercase mb-1">Lanjutan — ${num}. ${emp.nama}</div>` + blockHtml;
+                        } else {
+                            currentPageContent = testCombined;
                         }
-
-                        // Render Rincian Klasikal, Non Klasikal, dan Pengembangan Mandiri per Aspek
-                        chunk.forEach(item => {
-                            const lvlKey = item.standar >= 3 ? "level3" : "level2";
-                            const ref = (KAMUS_KOMPETENSI[item.aspek] && KAMUS_KOMPETENSI[item.aspek][lvlKey]) || {
-                                klasikalUtama: ["Pelatihan Teknis dan Fungsional Terkait " + item.aspek],
-                                klasikalPenunjang: [],
-                                nonKlasikal: ["Coaching & Mentoring di Unit Kerja"],
-                                mandiri: ["Melakukan pembelajaran mandiri dan evaluasi berkala terkait aspek " + item.aspek]
-                            };
-
-                            // Gunakan teks langsung dari Excel jika tersedia, jika tidak (misal berisi 'x') gunakan kamus standar KKP
-                            let klasikalBodyHtml = "";
-                            if (item.customKlasikal) {
-                                klasikalBodyHtml = item.customKlasikal.split(/\r?\n/).map(line => {
-                                    const isHeader = line.toLowerCase().includes("rekomendasi pelatihan") || line.toLowerCase().includes("klasikal penunjang");
-                                    return `<div class="${isHeader ? 'font-bold mt-1 first:mt-0' : ''}">${line}</div>`;
-                                }).join("");
-                            } else {
-                                const utamaHtml = ref.klasikalUtama.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
-                                const penunjangHtml = ref.klasikalPenunjang.length > 0
-                                    ? `<div class="font-bold mt-1.5">Klasikal penunjang lainnya:</div>` + ref.klasikalPenunjang.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("")
-                                    : "";
-                                klasikalBodyHtml = `<div class="font-bold">Rekomendasi Pelatihan:</div>${utamaHtml}${penunjangHtml}`;
-                            }
-
-                            let nonKlasikalBodyHtml = "";
-                            if (item.customNonKlasikal) {
-                                nonKlasikalBodyHtml = item.customNonKlasikal.split(/\r?\n/).map(line => {
-                                    const isHeader = line.toLowerCase().includes("bentuk kegiatan");
-                                    return `<div class="${isHeader ? 'font-bold' : ''}">${line}</div>`;
-                                }).join("");
-                            } else {
-                                const nonKlasikalHtml = ref.nonKlasikal.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
-                                nonKlasikalBodyHtml = `<div class="font-bold">Bentuk Kegiatan:</div>${nonKlasikalHtml}`;
-                            }
-
-                            let mandiriBodyHtml = "";
-                            if (item.customMandiri) {
-                                mandiriBodyHtml = item.customMandiri.split(/\r?\n/).filter(Boolean).map(line => `<div class="flex gap-1.5"><span>•</span><span>${line.replace(/^[•\-]\s*/, "")}</span></div>`).join("");
-                            } else {
-                                mandiriBodyHtml = ref.mandiri.map(t => `<div class="flex gap-1.5"><span>•</span><span>${t}</span></div>`).join("");
-                            }
-
-                            pageBody += `
-                                <div class="aspek-block mb-3">
-                                    <div class="section-banner">
-                                        ASPEK KOMPETENSI: ${item.aspek.toUpperCase()} | Nilai ${fmtNum(item.nilai)} / Standar ${fmtNum(item.standar)} (Gap ${fmtNum(item.gap)})
-                                    </div>
-                                    <table class="sub-table">
-                                        <tr>
-                                            <td class="label-col">KLASIKAL</td>
-                                            <td class="leading-snug">
-                                                ${klasikalBodyHtml}
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <td class="label-col">NON KLASIKAL</td>
-                                            <td class="leading-snug">
-                                                ${nonKlasikalBodyHtml}
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <td class="label-col">PENGEMBANGAN MANDIRI</td>
-                                            <td class="leading-snug space-y-1">
-                                                ${mandiriBodyHtml}
-                                            </td>
-                                        </tr>
-                                    </table>
-                                </div>
-                            `;
-                        });
-
-                        // Jika ini chunk terakhir untuk pegawai ini, tambahkan blok PENGEMBANGAN KOMPETENSI TEKNIS
-                        if (chunkIdx === aspekChunks.length - 1 && optTeknis !== "HIDE") {
-                            const tek = emp.teknis || {};
-                            const hasTeknisData = (tek.jpmTeknis && tek.jpmTeknis !== "-") || tek.detailGap || (tek.saranItems && tek.saranItems.length > 0) || Array.isArray(tek);
-                            
-                            let teknisContent = `<table class="sub-table"><tr><td class="label-col">KOMPETENSI TEKNIS</td><td>-</td></tr></table>`;
-                            
-                            if (Array.isArray(tek) && tek.length > 0) {
-                                teknisContent = `<table class="sub-table">` + tek.map(t => `
-                                    <tr>
-                                        <td class="label-col">${t.judul}</td>
-                                        <td class="leading-snug space-y-0.5">
-                                            ${t.items.map(it => `<div class="flex gap-1.5"><span>•</span><span>${it}</span></div>`).join("")}
-                                        </td>
-                                    </tr>
-                                `).join("") + `</table>`;
-                            } else if (!Array.isArray(tek) && hasTeknisData) {
-                                const gapTeknisHtml = tek.detailGap
-                                    ? tek.detailGap.split(/\r?\n/).filter(Boolean).map(l => `<div>${l}</div>`).join("")
-                                    : "-";
-                                const saranTeknisHtml = (tek.saranItems && tek.saranItems.length > 0)
-                                    ? tek.saranItems.map(it => `<div class="flex gap-1.5"><span>•</span><span>${it}</span></div>`).join("")
-                                    : "-";
-
-                                teknisContent = `
-                                    <table class="sub-table">
-                                        <tr>
-                                            <td class="label-col">JPM TEKNIS %</td>
-                                            <td class="font-semibold">${tek.jpmTeknis || "-"}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="label-col">DETAIL GAP TEKNIS</td>
-                                            <td class="leading-snug space-y-0.5">${gapTeknisHtml}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="label-col">SARAN PENGEMBANGAN TEKNIS</td>
-                                            <td class="leading-snug space-y-0.5">${saranTeknisHtml}</td>
-                                        </tr>
-                                    </table>
-                                `;
-                            }
-
-                            const teknisBlockHtml = `
-                                <div class="aspek-block mt-1.5">
-                                    <div class="section-banner" style="background-color: #0f172a;">PENGEMBANGAN KOMPETENSI TEKNIS</div>
-                                    ${teknisContent}
-                                </div>
-                            `;
-
-                            // Jika halaman terakhir sudah memuat 2 aspek atau memiliki data teknis panjang, taruh blok Teknis di halaman tersendiri agar tidak terpotong
-                            const hasLongTeknis = !Array.isArray(tek) && ((tek.saranItems && tek.saranItems.length > 3) || (tek.detailGap && tek.detailGap.length > 150));
-                            if (chunk.length >= 2 || (chunk.length === 1 && hasLongTeknis)) {
-                                pagesHtml.push(pageBody);
-                                pageBody = teknisBlockHtml;
-                            } else {
-                                pageBody += teknisBlockHtml;
-                            }
-                        }
-
-                        pagesHtml.push(pageBody);
                     });
+
+                    if (currentPageContent !== "") {
+                        pagesHtml.push(currentPageContent);
+                    }
                 });
             }
+
+            document.body.removeChild(measurer);
 
             // Bungkus semua halaman dengan Kop Header & Nomor Halaman Footer
             const totalPages = pagesHtml.length;
