@@ -35,12 +35,12 @@
         .doc-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 9.5pt;
+            font-size: 8.8pt;
         }
 
         .doc-table th, .doc-table td {
             border: 1px solid #334155;
-            padding: 6px 8px;
+            padding: 4.5px 7px;
             vertical-align: top;
         }
 
@@ -49,7 +49,7 @@
             color: #ffffff;
             font-weight: 700;
             text-transform: uppercase;
-            font-size: 8.5pt;
+            font-size: 8pt;
             letter-spacing: 0.02em;
         }
 
@@ -57,39 +57,39 @@
             background-color: #1e3a8a;
             color: white;
             font-weight: 700;
-            padding: 6px 10px;
-            font-size: 9.5pt;
+            padding: 4.5px 8px;
+            font-size: 8.8pt;
             border: 1px solid #1e3a8a;
-            margin-top: 12px;
+            margin-top: 8px;
         }
 
         .sub-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 9pt;
-            margin-bottom: 10px;
+            font-size: 8.3pt;
+            margin-bottom: 6px;
         }
 
         .sub-table td {
             border: 1px solid #475569;
-            padding: 6px 8px;
+            padding: 4px 7px;
             vertical-align: top;
         }
 
         .label-col {
-            width: 24%;
+            width: 23%;
             background-color: #f8fafc;
             font-weight: 700;
             color: #0f172a;
-            font-size: 8.5pt;
+            font-size: 8pt;
         }
 
         /* Aturan Cetak (Print to PDF) */
         @media print {
-            body {
+            html, body {
                 background: none;
-                margin: 0;
-                padding: 0;
+                margin: 0 !important;
+                padding: 0 !important;
             }
             .no-print {
                 display: none !important;
@@ -101,13 +101,18 @@
                 overflow: visible !important;
             }
             .page-sheet {
-                width: 100%;
-                min-height: auto;
-                margin: 0;
-                padding: 12mm 14mm;
-                box-shadow: none;
+                width: 210mm;
+                height: 296mm;
+                min-height: 296mm;
+                max-height: 296mm;
+                margin: 0 !important;
+                padding: 11mm 14mm !important;
+                box-shadow: none !important;
+                overflow: hidden;
                 page-break-after: always;
                 break-after: page;
+                page-break-inside: avoid;
+                break-inside: avoid;
             }
             .page-sheet:last-child {
                 page-break-after: auto;
@@ -119,7 +124,7 @@
             }
             @page {
                 size: A4 portrait;
-                margin: 10mm;
+                margin: 0mm;
             }
         }
     </style>
@@ -939,11 +944,17 @@
                     // Gabungkan baris terbungkus agar format "Aspek: nilai X / standar Y (Gap Z)" utuh
                     const normalizedDetail = rawDetail.replace(/\r?\n\s*(?!(?:Integritas|Kerja Sama|Komunikasi|Mengelola Perubahan|Orientasi pada Hasil|Pelayanan Publik|Pengambilan Keputusan|Pengembangan Diri dan Orang Lain|Perekat Bangsa)\s*:)/gi, " ");
                     
+                    const seenAspek = new Set();
                     const regexAspek = /([A-Za-z\s]+?):\s*nilai\s*([0-9.,]+)\s*\/\s*standar\s*([0-9.,]+)\s*\(\s*Gap\s*([+-]?\s*[0-9.,]+)\s*\)/gi;
                     let match;
                     while ((match = regexAspek.exec(normalizedDetail)) !== null) {
                         const rawAspekName = match[1].trim();
                         const matchedAspek = aspekList.find(a => a.toLowerCase() === rawAspekName.toLowerCase()) || rawAspekName;
+                        const key = matchedAspek.toLowerCase();
+                        
+                        // Cegah duplikasi aspek yang sama dalam satu pegawai
+                        if (seenAspek.has(key)) continue;
+
                         const nilai = parseFloat(match[2].replace(",", "."));
                         const standar = parseFloat(match[3].replace(",", "."));
                         const gap = parseFloat(match[4].replace(/\s+/g, "").replace(",", "."));
@@ -951,7 +962,7 @@
                         if (!isNaN(standar)) stdLevel = standar;
 
                         if (!isNaN(gap) && gap < 0) {
-                            const key = matchedAspek.toLowerCase();
+                            seenAspek.add(key);
                             kompetensiNegatif.push({
                                 aspek: matchedAspek,
                                 nilai: nilai,
@@ -965,8 +976,11 @@
                     }
                 } else {
                     // MODE B: Fallback jika kolom aspek dipisah per kolom
+                    const seenAspek = new Set();
                     aspekList.forEach(aspek => {
                         const aspekLow = aspek.toLowerCase();
+                        if (seenAspek.has(aspekLow)) return;
+
                         const matchingCols = headers.filter(h => h.toLowerCase().includes(aspekLow));
                         
                         let nilai = null;
@@ -1004,15 +1018,15 @@
                         }
 
                         if (gap !== null && gap < 0) {
-                            const key = aspek.toLowerCase();
+                            seenAspek.add(aspekLow);
                             kompetensiNegatif.push({
                                 aspek: aspek,
                                 nilai: nilai,
                                 standar: standar,
                                 gap: gap,
-                                customKlasikal: klasikalMap[key] || null,
-                                customNonKlasikal: nonKlasikalMap[key] || null,
-                                customMandiri: mandiriMap[key] || null
+                                customKlasikal: klasikalMap[aspekLow] || null,
+                                customNonKlasikal: nonKlasikalMap[aspekLow] || null,
+                                customMandiri: mandiriMap[aspekLow] || null
                             });
                         }
                     });
@@ -1167,7 +1181,7 @@
                                     <th style="width: 28%;">NAMA / NIP</th>
                                     <th style="width: 25%;">JABATAN</th>
                                     <th style="width: 11%;">JPM</th>
-                                    <th style="width: 31%;">ASPEK KOMPETENSI DENGAN GAP NEGATIF</th>
+                                    <th style="width: 31%;">ASPEK GAP NEGATIF</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1181,19 +1195,39 @@
             // B. HALAMAN DETAIL PER PEGAWAI
             if (filterVal !== "SUMMARY_ONLY") {
                 const targetEmployees = filterVal === "ALL"
-                    ? employeesData.map((emp, idx) => ({ emp, num: idx + 1 }))
-                    : [{ emp: employeesData[parseInt(filterVal)], num: parseInt(filterVal) + 1 }];
+                    ? employeesData.map((e, i) => ({ emp: e, num: i + 1 }))
+                    : [{ emp: employeesData[Number(filterVal)], num: Number(filterVal) + 1 }];
 
                 targetEmployees.forEach(({ emp, num }) => {
                     if (!emp) return;
 
-                    // Bagi aspek kompetensi per halaman (maks 2 aspek detail per halaman agar rapi seperti PDF asli)
+                    // Bagi aspek kompetensi secara proporsional:
+                    // - Halaman 1 pegawai memuat Identitas + Tabel Ringkasan Gap + maksimal 1 aspek kompetensi
+                    // - Halaman berikutnya memuat maksimal 2 aspek kompetensi (atau 1 jika teksnya sangat panjang)
                     const aspekChunks = [];
                     if (emp.kompetensi.length === 0) {
                         aspekChunks.push([]);
                     } else {
-                        for (let i = 0; i < emp.kompetensi.length; i += 2) {
-                            aspekChunks.push(emp.kompetensi.slice(i, i + 2));
+                        // Halaman pertama pegawai: ambil 1 aspek agar tidak meluber dari A4
+                        aspekChunks.push(emp.kompetensi.slice(0, 1));
+                        let idxAspek = 1;
+                        while (idxAspek < emp.kompetensi.length) {
+                            const currItem = emp.kompetensi[idxAspek];
+                            const nextItem = emp.kompetensi[idxAspek + 1];
+                            const currLen = (currItem.customKlasikal || "").length + (currItem.customNonKlasikal || "").length + (currItem.customMandiri || "").length;
+                            const nextLen = nextItem ? ((nextItem.customKlasikal || "").length + (nextItem.customNonKlasikal || "").length + (nextItem.customMandiri || "").length) : 0;
+                            
+                            // Jika kombinasi 2 aspek terlalu panjang untuk 1 halaman A4, pisahkan jadi 1 aspek per halaman
+                            if (nextItem && (currLen + nextLen > 1650 || currLen > 950 || nextLen > 950)) {
+                                aspekChunks.push([currItem]);
+                                idxAspek += 1;
+                            } else if (nextItem) {
+                                aspekChunks.push([currItem, nextItem]);
+                                idxAspek += 2;
+                            } else {
+                                aspekChunks.push([currItem]);
+                                idxAspek += 1;
+                            }
                         }
                     }
 
@@ -1215,8 +1249,8 @@
                                 : `<tr><td colspan="5" class="text-center text-slate-500 italic">Tidak terdapat gap kompetensi negatif</td></tr>`;
 
                             pageBody += `
-                                <div class="font-extrabold text-sm text-slate-900 mb-2 uppercase">${num}. ${emp.nama}</div>
-                                <table class="sub-table mb-3">
+                                <div class="font-extrabold text-xs text-slate-900 mb-1.5 uppercase">${num}. ${emp.nama}</div>
+                                <table class="sub-table mb-2">
                                     <tr><td class="label-col">NAMA</td><td class="font-bold">${emp.nama}</td></tr>
                                     <tr><td class="label-col">NIP</td><td>${emp.nip}</td></tr>
                                     <tr><td class="label-col">JABATAN</td><td>${emp.jabatan}</td></tr>
@@ -1224,8 +1258,8 @@
                                     <tr><td class="label-col">JPM</td><td class="font-semibold">${emp.jpm}</td></tr>
                                 </table>
 
-                                <div class="font-bold text-xs uppercase text-slate-800 mb-1">DETAIL GAP KOMPETENSI NEGATIF</div>
-                                <table class="doc-table mb-3">
+                                <div class="font-bold text-[8.5pt] uppercase text-slate-800 mb-1">DETAIL GAP KOMPETENSI NEGATIF</div>
+                                <table class="doc-table mb-2">
                                     <thead>
                                         <tr>
                                             <th style="width: 7%;">NO</th>
@@ -1322,11 +1356,10 @@
                             let teknisContent = `<table class="sub-table"><tr><td class="label-col">KOMPETENSI TEKNIS</td><td>-</td></tr></table>`;
                             
                             if (Array.isArray(tek) && tek.length > 0) {
-                                // Untuk data contoh bawaan
                                 teknisContent = `<table class="sub-table">` + tek.map(t => `
                                     <tr>
                                         <td class="label-col">${t.judul}</td>
-                                        <td class="leading-snug space-y-1">
+                                        <td class="leading-snug space-y-0.5">
                                             ${t.items.map(it => `<div class="flex gap-1.5"><span>•</span><span>${it}</span></div>`).join("")}
                                         </td>
                                     </tr>
@@ -1351,18 +1384,27 @@
                                         </tr>
                                         <tr>
                                             <td class="label-col">SARAN PENGEMBANGAN TEKNIS</td>
-                                            <td class="leading-snug space-y-1">${saranTeknisHtml}</td>
+                                            <td class="leading-snug space-y-0.5">${saranTeknisHtml}</td>
                                         </tr>
                                     </table>
                                 `;
                             }
 
-                            pageBody += `
-                                <div class="aspek-block mt-2">
+                            const teknisBlockHtml = `
+                                <div class="aspek-block mt-1.5">
                                     <div class="section-banner" style="background-color: #0f172a;">PENGEMBANGAN KOMPETENSI TEKNIS</div>
                                     ${teknisContent}
                                 </div>
                             `;
+
+                            // Jika halaman terakhir sudah memuat 2 aspek atau memiliki data teknis panjang, taruh blok Teknis di halaman tersendiri agar tidak terpotong
+                            const hasLongTeknis = !Array.isArray(tek) && ((tek.saranItems && tek.saranItems.length > 3) || (tek.detailGap && tek.detailGap.length > 150));
+                            if (chunk.length >= 2 || (chunk.length === 1 && hasLongTeknis)) {
+                                pagesHtml.push(pageBody);
+                                pageBody = teknisBlockHtml;
+                            } else {
+                                pageBody += teknisBlockHtml;
+                            }
                         }
 
                         pagesHtml.push(pageBody);
