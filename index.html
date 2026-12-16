@@ -108,7 +108,6 @@
                 margin: 0 !important;
                 padding: 11mm 14mm !important;
                 box-shadow: none !important;
-                overflow: hidden;
                 page-break-after: always;
                 break-after: page;
                 page-break-inside: avoid;
@@ -1139,35 +1138,55 @@
 
             const pagesHtml = [];
 
-            // A. HALAMAN RINGKASAN PEGAWAI (12 Pegawai per halaman agar pas di A4)
+            // A. HALAMAN RINGKASAN PEGAWAI (Paginasi Dinamis Berdasarkan Tinggi Baris agar Tidak Pernah Terpotong)
             if (filterVal === "ALL" || filterVal === "SUMMARY_ONLY") {
-                const rowsPerPage = 12;
-                const totalSummaryPages = Math.max(1, Math.ceil(employeesData.length / rowsPerPage));
+                const maxLineUnitsPerPage = 38; // Kapasitas aman tinggi baris dalam 1 halaman A4
+                const summaryPages = [];
+                let currentRows = [];
+                let currentUnits = 4; // Ruang untuk banner judul ringkasan di halaman pertama
 
-                for (let p = 0; p < totalSummaryPages; p++) {
-                    const slice = employeesData.slice(p * rowsPerPage, (p + 1) * rowsPerPage);
-                    let rowsHtml = "";
+                employeesData.forEach((emp, idx) => {
+                    const globalNo = idx + 1;
+                    // Hitung estimasi tinggi baris berdasarkan jumlah aspek gap negatif & panjang nama/jabatan
+                    const gapCount = Math.max(1, emp.kompetensi.length);
+                    const nameLines = Math.ceil(emp.nama.length / 26) + 1;
+                    const jabLines = Math.ceil(emp.jabatan.length / 24);
+                    const rowUnits = Math.max(gapCount, nameLines, jabLines) + 0.8;
 
-                    slice.forEach((emp, idx) => {
-                        const globalNo = p * rowsPerPage + idx + 1;
-                        const gapListHtml = emp.kompetensi.length > 0
-                            ? emp.kompetensi.map(k => `<div>${k.aspek} (Gap ${fmtNum(k.gap)})</div>`).join("")
-                            : `<div class="text-slate-500 italic">Tidak ada gap negatif</div>`;
+                    if (currentRows.length > 0 && (currentUnits + rowUnits > maxLineUnitsPerPage)) {
+                        summaryPages.push(currentRows);
+                        currentRows = [];
+                        currentUnits = 0;
+                    }
 
-                        rowsHtml += `
-                            <tr>
-                                <td class="text-center font-semibold">${globalNo}</td>
-                                <td>
-                                    <div class="font-bold text-slate-900">${emp.nama}</div>
-                                    <div class="text-[8.5pt] text-slate-700">NIP. ${emp.nip}</div>
-                                </td>
-                                <td>${emp.jabatan}</td>
-                                <td class="text-center font-semibold whitespace-nowrap">${emp.jpm}</td>
-                                <td class="text-[8.5pt] leading-snug">${gapListHtml}</td>
-                            </tr>
-                        `;
-                    });
+                    const gapListHtml = emp.kompetensi.length > 0
+                        ? emp.kompetensi.map(k => `<div>${k.aspek} (Gap ${fmtNum(k.gap)})</div>`).join("")
+                        : `<div class="text-slate-500 italic">Tidak ada gap negatif</div>`;
 
+                    currentRows.push(`
+                        <tr>
+                            <td class="text-center font-semibold">${globalNo}</td>
+                            <td>
+                                <div class="font-bold text-slate-900">${emp.nama}</div>
+                                <div class="text-[8.5pt] text-slate-700">NIP. ${emp.nip}</div>
+                            </td>
+                            <td>${emp.jabatan}</td>
+                            <td class="text-center font-semibold whitespace-nowrap">${emp.jpm}</td>
+                            <td class="text-[8.5pt] leading-snug">${gapListHtml}</td>
+                        </tr>
+                    `);
+                    currentUnits += rowUnits;
+                });
+
+                if (currentRows.length > 0) {
+                    summaryPages.push(currentRows);
+                }
+
+                if (summaryPages.length === 0) {
+                    summaryPages.push([`<tr><td colspan="5" class="text-center italic text-slate-500">Belum ada data pegawai</td></tr>`]);
+                }
+
+                summaryPages.forEach((rowsArr, p) => {
                     const summaryTitle = p === 0
                         ? `<div class="font-bold text-xs uppercase bg-slate-100 border border-slate-400 px-3 py-1.5 mb-2 text-slate-900">RINGKASAN PEGAWAI (${employeesData.length} ORANG)</div>`
                         : "";
@@ -1185,11 +1204,11 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                ${rowsHtml}
+                                ${rowsArr.join("")}
                             </tbody>
                         </table>
                     `);
-                }
+                });
             }
 
             // B. HALAMAN DETAIL PER PEGAWAI
